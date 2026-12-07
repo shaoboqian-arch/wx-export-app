@@ -143,6 +143,7 @@
 微信收藏导出.exe --install                        :: 静默安装/覆盖升级到默认目录，含快捷方式与卸载项
 微信收藏导出.exe --install --dir "D:\Tools\微信收藏导出"   :: 装到指定目录
 微信收藏导出.exe --uninstall                      :: 卸载（不动导出数据）
+微信收藏导出.exe --cli --status
 微信收藏导出.exe --cli --preflight --from 2026-11-01 --to 2026-11-15
 微信收藏导出.exe --cli --export --dest "D:\导出" --from 2026-11-01 --to 2026-11-15
 微信收藏导出.exe --cli --retry --batch "D:\导出\export-2026-11-01_2026-11-15-时间戳"

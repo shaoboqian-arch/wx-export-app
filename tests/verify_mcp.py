@@ -7,6 +7,7 @@
 
 逐项打印 PASS/FAIL，任一失败退出码为 1。
 """
+import datetime as dt
 import json
 import os
 import queue
@@ -70,6 +71,26 @@ class Client:
             self.p.kill()
 
 
+def pick_sample_dates(default_day="2026-11-15"):
+    """动态从本机 favorite.db 选择一个非空采样区间和单日，避免历史样本清理后硬编码失效。"""
+    import engine
+    pf = engine.safe_call(engine.preflight, "2020-01-01", dt.date.today().isoformat())
+    if not pf.get("ok") or int(pf.get("total") or 0) <= 0 or not pf.get("latest"):
+        return f"{default_day[:7]}-01", default_day, default_day
+    latest_day = pf["latest"][:10]
+    range_frm = f"{latest_day[:7]}-01"
+    range_to = latest_day
+    base_d = dt.date.fromisoformat(latest_day)
+    sample_day = latest_day
+    for delta in range(14):
+        d = (base_d - dt.timedelta(days=delta)).isoformat()
+        r = engine.safe_call(engine.preflight, d, d)
+        if r.get("ok") and int((r.get("by_kind") or {}).get("image") or 0) > 0:
+            sample_day = d
+            break
+    return range_frm, range_to, sample_day
+
+
 def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else None
     cmd = [exe, "--mcp"] if exe else [sys.executable, os.path.join(SRC, "app.py"), "--mcp"]
@@ -101,12 +122,13 @@ def main():
         check("wx_status 可读", st.get("version") == VERSION, st.get("message", ""))
         check("wx_status ready", st.get("ready") is True, st.get("message", ""))
 
+        range_frm, range_to, sample_day = pick_sample_dates()
         r = c.call(5, "tools/call", {"name": "wx_preflight",
-                                     "arguments": {"from": "2026-11-01", "to": "2026-11-15"}})
+                                     "arguments": {"from": range_frm, "to": range_to}})
         pf = json.loads(r["result"]["content"][0]["text"])
         check("wx_preflight 真实条数", pf.get("ok") and pf.get("total", 0) > 0,
               f"total={pf.get('total')} by_kind={pf.get('by_kind')}")
-        check("wx_preflight 含当天", "2026-11-15" in (pf.get("latest") or ""), pf.get("latest", ""))
+        check("wx_preflight 含当天", range_to in (pf.get("latest") or ""), pf.get("latest", ""))
 
         r = c.call(6, "tools/call", {"name": "wx_preflight",
                                      "arguments": {"from": "bad-date", "to": "2026-11-15"}})
@@ -121,7 +143,7 @@ def main():
         dest = os.path.join(APP, "验证输出", "MCP导出")
         r = c.call(8, "tools/call", {"name": "wx_export",
                                      "arguments": {"dest": dest,
-                                                   "from": "2026-11-15", "to": "2026-11-15"}})
+                                                   "from": sample_day, "to": sample_day}})
         res = r.get("result", {})
         ex = json.loads(res["content"][0]["text"]) if res.get("content") else {}
         check("wx_export 真实导出 ok", ex.get("ok") is True and res.get("isError") is False,

@@ -6,7 +6,7 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.0-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.1-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
 ![GUI](https://img.shields.io/badge/GUI-Tkinter-794f27.svg)
@@ -20,6 +20,14 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.1 本版变更
+
+修复非默认路径解析与命令行诊断：
+
+- **修复 `paths.py` 双 `dirname` 路径缺陷**：读取 `~/.wechat-cli/config.json` 中 `db_dir`（`<账号>/db_storage`）时准确回退到账号目录，不再多退一级
+- **支持非系统盘一级子目录账号探测**：自动发现仅扫描本地固定/可移动盘符（跳过网络盘与光驱），并兼容 `<盘符>/<子目录>/xwechat_files/<账号>` 等非默认迁移路径
+- **新增 `--cli --status`**：输出本机账号目录、数据库/图片密钥与就绪状态 JSON
 
 ## V0.5.0 本版变更
 
@@ -123,7 +131,7 @@ V0.4.6 的报告合并与单实例全部保留。
 
 ## 下载安装
 
-当前版本是 **V0.5.0**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.1**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|
@@ -155,9 +163,10 @@ V0.4.6 的报告合并与单实例全部保留。
 ### 命令行（可选）
 
 ```bat
-微信收藏导出.exe --cli --preflight --from 2026-11-01 --to 2026-11-15
-微信收藏导出.exe --cli --export --dest "D:\导出" --from 2026-11-01 --to 2026-11-15
-微信收藏导出.exe --cli --retry --batch "D:\导出\export-2026-11-01_2026-11-15-时间戳"
+微信收藏导出.exe --cli --status
+微信收藏导出.exe --cli --preflight --from 2026-11-01 --to 2026-12-07
+微信收藏导出.exe --cli --export --dest "D:\导出" --from 2026-11-01 --to 2026-12-07
+微信收藏导出.exe --cli --retry --batch "D:\导出\export-2026-11-01_2026-12-07-时间戳"
 ```
 
 ## 使用边界

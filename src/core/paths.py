@@ -48,8 +48,9 @@ def account_root(explicit=None):
 
     db_dir = _cfg().get("db_dir") or ""
     if db_dir:
-        # <root>/db_storage -> <root>
-        cands.append(os.path.dirname(os.path.dirname(os.path.normpath(db_dir))))
+        norm = os.path.normpath(db_dir)
+        cands.append(os.path.dirname(norm)
+                     if os.path.basename(norm).lower() == "db_storage" else norm)
 
     for c in cands:
         if c and os.path.isdir(os.path.join(c, "db_storage")):

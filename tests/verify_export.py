@@ -20,12 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
 SRC = os.path.join(APP, "src")
 VENDOR = os.path.join(APP, "build", "vendor")
-for p in (VENDOR, SRC):
+for p in (VENDOR, SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
+from verify_mcp import pick_sample_dates  # noqa: E402
 
 DEST = os.path.join(APP, "验证输出")
-FRM, TO = "2026-11-15", "2026-11-15"
 results = []
 
 
@@ -42,7 +42,7 @@ def md5(path):
     return h.hexdigest()
 
 
-def do_export(exe, dest, frm=FRM, to=TO):
+def do_export(exe, dest, frm, to):
     t0 = time.time()
     if exe:
         r = subprocess.run([exe, "--cli", "--export", "--dest", dest,
@@ -73,18 +73,20 @@ def snapshot(root):
 
 def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else None
+    _, _, sample_day = pick_sample_dates()
+    frm, to = sample_day, sample_day
     os.makedirs(DEST, exist_ok=True)
     print("入口:", exe or "源码 engine", flush=True)
-    print("区间:", FRM, "~", TO, "（起止含当天）", flush=True)
+    print("区间:", frm, "~", to, "（起止含当天）", flush=True)
 
-    r, sec = do_export(exe, DEST)
+    r, sec = do_export(exe, DEST, frm, to)
     check("导出返回 ok", r.get("ok") is True, r.get("error", "") + f" 耗时 {sec:.1f}s")
     if not r.get("ok"):
         print(json.dumps(r, ensure_ascii=False, indent=2))
         return 1
     batch = r["batch_path"]
     check("批次目录存在", os.path.isdir(batch), r.get("batch", ""))
-    check("批次名带日期区间", FRM in r["batch"] and TO in r["batch"], r.get("batch", ""))
+    check("批次名带日期区间", frm in r["batch"] and to in r["batch"], r.get("batch", ""))
     # V0.1.0 起改为「按发送人分文件夹 + 缩略图用 _缩略 后缀」，不再有 _完整/_缩略图/_头部缺失 三个固定目录
     subdirs = [d for d in os.listdir(batch)
                if os.path.isdir(os.path.join(batch, d)) and not d.startswith("_")]
@@ -147,7 +149,7 @@ def main():
 
     before = snapshot(batch)
     # 第二次导出：必须新建批次目录，且第一批一个字节都不能变
-    r2, sec2 = do_export(exe, DEST)
+    r2, sec2 = do_export(exe, DEST, frm, to)
     check("第二次导出 ok", r2.get("ok") is True, f"耗时 {sec2:.1f}s")
     check("绝不复用旧批次", r2.get("batch_path") != batch,
           f"{os.path.basename(batch)} -> {r2.get('batch')}")

@@ -4,6 +4,7 @@
     （双击）              主界面：选目标文件夹 + 日期范围 → 导出
     Setup.exe / --setup   安装向导
     --mcp                 MCP stdio 服务端（供其他 WorkBuddy 接入）
+    --cli --status        输出本机环境与密钥状态（JSON）
     --cli --preflight     只读预检（输出 JSON）
     --cli --export        命令行导出（输出 JSON）
     --install             静默安装/覆盖升级：写文件 + 快捷方式 + 卸载项（[--dir 目标目录]）
@@ -180,6 +181,7 @@ def out(obj):
 
 def cli(argv):
     ap = argparse.ArgumentParser(prog="wx-fav-export", add_help=True)
+    ap.add_argument("--status", action="store_true", help="输出本机环境与密钥状态（JSON）")
     ap.add_argument("--preflight", action="store_true", help="只读预检")
     ap.add_argument("--export", action="store_true", help="执行导出")
     ap.add_argument("--retry", action="store_true", help="对已有批次补导未取到原件的条目")
@@ -212,6 +214,10 @@ def cli(argv):
         r = engine.capture_image_key(a.root or None)
         out(r)
         return 0 if r.get("ok") else 1
+    if a.status:
+        r = engine.probe_env(a.root or None)
+        out(r)
+        return 0 if r.get("ok") else 1
     if a.preflight:
         out(engine.safe_call(engine.preflight, a.frm, a.to, a.kinds, a.root or None))
         return 0
@@ -225,7 +231,7 @@ def cli(argv):
                              a.root or None, a.image_key or None)
         out(r)
         return 0 if r.get("ok") else 1
-    out({"ok": False, "error": "需要 --preflight、--export 或 --retry"})
+    out({"ok": False, "error": "需要 --status、--preflight、--export 或 --retry"})
     return 2
 
 

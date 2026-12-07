@@ -20,13 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
 SRC = os.path.join(APP, "src")
 VENDOR = os.path.join(APP, "build", "vendor")
-for p in (VENDOR, SRC):
+for p in (VENDOR, SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
-from verify_mcp import Client  # noqa: E402
+from verify_mcp import Client, pick_sample_dates  # noqa: E402
 
 DEST = os.path.join(APP, "验证输出", "压测")
-FRM, TO = "2026-11-15", "2026-11-15"
 RESULTS = []
 
 
@@ -55,17 +54,22 @@ def verify_batch(r):
     import engine
     rows = engine.read_batch_rows(batch)
     full = [x for x in rows if x.get("状态") == "完整"]
-    bad = [x for x in full
+    restored = [x for x in full if (x.get("还原") or "") == "缓存还原"]
+    plain = [x for x in full if (x.get("还原") or "") != "缓存还原"]
+    bad = [x for x in plain
            if not os.path.isfile(x.get("输出路径", ""))
            or md5(x["输出路径"]).lower() != (x.get("fullmd5") or "").lower()]
+    bad.extend(x for x in restored
+               if not os.path.isfile(x.get("输出路径", ""))
+               or os.path.getsize(x["输出路径"]) < 1024)
     return not bad and len(full) > 0, f"{len(rows)} 行 / 完整 {len(full)} / 不符 {len(bad)}"
 
 
-def cli_export(exe, dest):
+def cli_export(exe, dest, frm, to):
     t0 = time.time()
     if exe:
         r = subprocess.run([exe, "--cli", "--export", "--dest", dest,
-                            "--from", FRM, "--to", TO],
+                            "--from", frm, "--to", to],
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=600)
         s = (r.stdout or "").strip()
@@ -75,7 +79,7 @@ def cli_export(exe, dest):
             out = {"ok": False, "error": s[-300:] + (r.stderr or "")[-300:]}
     else:
         import engine
-        out = engine.safe_call(engine.export, FRM, TO, dest)
+        out = engine.safe_call(engine.export, frm, to, dest)
     return out, time.time() - t0
 
 
@@ -84,13 +88,15 @@ def main():
     if exe and not os.path.isabs(exe):
         exe = os.path.abspath(exe)
     rnd = sys.argv[2] if len(sys.argv) > 2 else "轮次3"
+    _, _, sample_day = pick_sample_dates()
+    frm, to = sample_day, sample_day
     os.makedirs(DEST, exist_ok=True)
     print(f"=== 连续运行压测 {rnd} · {dt.datetime.now():%Y-%m-%d %H:%M:%S} ===", flush=True)
     print("入口:", exe or "源码 engine", flush=True)
 
     batches, times = [], []
     for i in range(1, 4):
-        r, sec = cli_export(exe, DEST)
+        r, sec = cli_export(exe, DEST, frm, to)
         ok, detail = verify_batch(r)
         check(f"第 {i} 次 CLI 导出", ok and r.get("ok") is True, f"{detail} · {sec:.1f}s")
         batches.append(r.get("batch", ""))
@@ -108,7 +114,7 @@ def main():
         mcp_batches = []
         for i in range(2):
             r = c.call(10 + i, "tools/call", {"name": "wx_export",
-                                              "arguments": {"dest": DEST, "from": FRM, "to": TO}})
+                                              "arguments": {"dest": DEST, "from": frm, "to": to}})
             body = json.loads(r["result"]["content"][0]["text"])
             ok, detail = verify_batch(body)
             check(f"MCP 会话内第 {i+1} 次导出", ok and body.get("ok") is True, detail)

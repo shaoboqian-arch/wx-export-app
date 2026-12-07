@@ -22,7 +22,7 @@ for p in (VENDOR, SRC):
         sys.path.insert(0, p)
 
 import engine  # noqa: E402
-from verify_mcp import Client  # noqa: E402
+from verify_mcp import Client, pick_sample_dates  # noqa: E402
 
 OUT = os.path.join(APP, "验证输出")
 TMP = os.path.join(OUT, "矩阵")
@@ -39,12 +39,13 @@ def check(group, name, cond, detail=""):
 
 def engine_cases():
     g = "引擎边界"
+    range_frm, range_to, sample_day = pick_sample_dates()
     r = engine.safe_call(engine.preflight, "bad-date", "2026-11-15")
     check(g, "非法日期被拒", r.get("ok") is False and "YYYY-MM-DD" in r.get("error", ""),
           r.get("error", "")[:80])
     r = engine.safe_call(engine.preflight, "2026-11-15", "2026-11-01")
     check(g, "结束早于起始被拒", r.get("ok") is False, r.get("error", "")[:80])
-    r = engine.safe_call(engine.preflight, "2026-11-01", "2026-11-15")
+    r = engine.safe_call(engine.preflight, range_frm, range_to)
     check(g, "正常预检有数据", r.get("ok") is True and int(r.get("total") or 0) > 0,
           f"total={r.get('total')}")
 
@@ -85,7 +86,7 @@ def engine_cases():
     os.rmdir(p1)
 
     # 连续预检稳定性
-    vals = [engine.safe_call(engine.preflight, "2026-11-01", "2026-11-15").get("total")
+    vals = [engine.safe_call(engine.preflight, range_frm, range_to).get("total")
             for _ in range(3)]
     check(g, "连续 3 次预检一致", len(set(vals)) == 1 and vals[0] > 0, str(vals))
 
@@ -103,7 +104,7 @@ def engine_cases():
     fe.cmd_export = boom
     try:
         before = set(os.listdir(TMP))
-        r = engine.safe_call(engine.export, "2026-11-15", "2026-11-15", TMP)
+        r = engine.safe_call(engine.export, sample_day, sample_day, TMP)
         new = sorted(set(os.listdir(TMP)) - before)
         check(g, "写出失败不留半成品", r.get("ok") is False and not new,
               f"err={r.get('error','')[:50]} 新增={new}")

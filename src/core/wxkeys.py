@@ -144,11 +144,37 @@ def _fav_info(root):
     return os.path.isfile(favdb), os.path.isdir(fb)
 
 
-def candidate_roots(config_db_dir=""):
+_DRIVE_SKIP_DIRS = {
+    "windows", "program files", "program files (x86)", "programdata",
+    "system volume information", "recovery", "perflogs", "msocache",
+    "config.msi", "$recycle.bin", "recycle.bin", "users", "windowsapps",
+}
+
+
+def _local_drive_roots():
+    """返回本地可移动/固定盘符根目录（跳过网络盘与光驱），不写死任何路径。"""
+    if _is_win:
+        roots = []
+        try:
+            mask = kernel32.GetLogicalDrives()
+            for i in range(26):
+                if not (mask & (1 << i)):
+                    continue
+                drive = f"{chr(ord('A') + i)}:\\"
+                # 2 = DRIVE_REMOVABLE, 3 = DRIVE_FIXED；跳过网络盘(4)/光驱(5)
+                if kernel32.GetDriveTypeW(drive) in (2, 3) and os.path.isdir(drive):
+                    roots.append(drive)
+            return roots
+        except Exception:
+            pass
+    return [f"{ch}:\\" for ch in string.ascii_uppercase if os.path.isdir(f"{ch}:\\")]
+
+
+def candidate_roots(config_db_dir="", extra_drives=None):
     """返回候选账号目录，按「最近写过的收藏库」降序。
 
-    来源：config.json 的 db_dir 上溯 → 用户文档 → 各固定盘符常见位置。
-    只做一层扫描，避免在大目录上递归。
+    来源：config.json 的 db_dir 上溯 → 用户文档 → 各本地盘符常见位置与一层子目录。
+    只做浅层扫描，跳过网络盘与系统重目录，避免在大目录上递归。
     """
     out, seen = [], set()
 
@@ -190,18 +216,37 @@ def candidate_roots(config_db_dir=""):
         except OSError:
             pass
 
-    for ch in string.ascii_uppercase:
-        drive = f"{ch}:\\"
-        if not os.path.isdir(drive):
+    drives = list(extra_drives) if extra_drives is not None else _local_drive_roots()
+    for drive in drives:
+        if not drive or not os.path.isdir(drive):
             continue
-        for rel in ("xwechat_files", os.path.join("Documents", "xwechat_files"),
-                    "WeChat Files"):
-            base = os.path.join(drive, rel)
+        drv_tag = os.path.splitdrive(os.path.abspath(drive))[0].rstrip(":")
+        src_label = f"{drv_tag} 盘" if drv_tag else "盘符"
+        cand_bases = [
+            os.path.join(drive, "xwechat_files"),
+            os.path.join(drive, "Documents", "xwechat_files"),
+            os.path.join(drive, "WeChat Files"),
+        ]
+        try:
+            for entry in os.scandir(drive):
+                try:
+                    if not entry.is_dir(follow_symlinks=False):
+                        continue
+                except OSError:
+                    continue
+                low = entry.name.lower()
+                if entry.name.startswith((".", "$")) or low in _DRIVE_SKIP_DIRS:
+                    continue
+                for sub_name in ("xwechat_files", "WeChat Files"):
+                    cand_bases.append(os.path.join(entry.path, sub_name))
+        except OSError:
+            pass
+        for base in cand_bases:
             if not os.path.isdir(base):
                 continue
             try:
                 for n in os.listdir(base):
-                    add(os.path.join(base, n), f"{ch} 盘")
+                    add(os.path.join(base, n), src_label)
             except OSError:
                 pass
 

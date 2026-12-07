@@ -14,13 +14,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
 SRC = os.path.join(APP, "src")
 VENDOR = os.path.join(APP, "build", "vendor")
-for p in (VENDOR, SRC):
+for p in (VENDOR, SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
 import engine  # noqa: E402
+from verify_mcp import pick_sample_dates  # noqa: E402
 
 DEST = os.path.join(APP, "验证输出", "进度验证")
-FRM, TO = "2026-11-15", "2026-11-15"
 # 本地复检用的失败样本区间（含「本地仅缩略图」的条目）；换机器时按本机数据调整
 BAD_FRM, BAD_TO = "2016-08-11", "2016-08-11"
 RESULTS = []
@@ -33,9 +33,11 @@ def check(name, cond, detail=""):
 
 def main():
     exe = sys.argv[1] if len(sys.argv) > 1 else None
+    _, _, sample_day = pick_sample_dates()
+    frm, to = sample_day, sample_day
     os.makedirs(DEST, exist_ok=True)
     events = []
-    r = engine.safe_call(engine.export, FRM, TO, DEST,
+    r = engine.safe_call(engine.export, frm, to, DEST,
                          on_event=lambda e: events.append(e))
     check("导出成功", r.get("ok") is True, r.get("error", ""))
     if not r.get("ok"):
@@ -89,7 +91,7 @@ def main():
     if exe:
         # 冻结 exe 的 CLI 结果也必须带同一套分类与失败清单字段
         p = subprocess.run([exe, "--cli", "--export", "--dest", DEST,
-                            "--from", FRM, "--to", TO],
+                            "--from", frm, "--to", to],
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=600)
         s = (p.stdout or "").strip()
