@@ -14,7 +14,7 @@ import engine
 import mcp_config
 from common import APP_NAME, VERSION
 from ui_kit import (
-    BG, BORDER, CARD, CARD_LINE, ERR, MUTED, PAPER, SAND, SURFACE, TEXT, WHITE, OK, NEUTRAL, WARN,
+    BG, BORDER, CARD, CARD_LINE, ERR, MUTED, PAPER, SAND, SURFACE, TEXT, TRACK, WHITE, OK, NEUTRAL, WARN,
     CapsuleButton, IslandEntry, Tooltip, _round_rect,
     apply_icon, apply_island_style, center, fonts,
 )
@@ -41,8 +41,7 @@ def _card(parent, title, font, row, pady=(0, 0)):
     inner.grid(row=0, column=0, sticky="ew")
     inner.columnconfigure(0, weight=1)
     tk.Label(inner, text=title, font=(font[0], 11, "bold"), bg=CARD, fg=TEXT, anchor="w").pack(
-        anchor="w", pady=(0, 6))
-    tk.Frame(inner, bg=CARD_LINE, height=1).pack(fill="x", pady=(0, 10))
+        anchor="w", pady=(0, 10))
     body = tk.Frame(inner, bg=CARD)
     body.pack(fill="both", expand=True)
     return body
@@ -70,7 +69,7 @@ class IslandCodeWell(tk.Frame):
             inner, height=height, font=font or ("Consolas", 9),
             relief="flat", borderwidth=0, highlightthickness=0, wrap="none",
             bg=SURFACE, fg=TEXT, insertbackground=TEXT,
-            selectbackground=SAND, selectforeground=TEXT, padx=2, pady=2)
+            selectbackground=TRACK, selectforeground=TEXT, padx=2, pady=2)
         self.text.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(inner, orient="vertical", command=self.text.yview)
         sb.grid(row=0, column=1, sticky="ns")
@@ -85,7 +84,7 @@ class IslandCodeWell(tk.Frame):
         w, h = int(c.winfo_width()), int(c.winfo_height())
         if w < 8 or h < 8:
             return
-        _round_rect(c, 1, 1, w - 1, h - 1, 8.0, fill=SURFACE, outline=BORDER)
+        _round_rect(c, 1, 1, w - 1, h - 1, 10.0, fill=SURFACE, outline=BORDER)
 
 
 class SettingsUI:

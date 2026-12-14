@@ -6,7 +6,7 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.1-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.2-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
 ![GUI](https://img.shields.io/badge/GUI-Tkinter-794f27.svg)
@@ -20,6 +20,14 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.2 本版变更
+
+视觉统一升级为 **QuotaView V3 炭灰液态玻璃暗色风格**：
+
+- **沉浸暗色画布与层级**：主窗、设置页、环境初始化与安装向导切换至 `#050507` 深炭黑底与 `#131316` 卡片，接入 Windows 10/11 DWM 暗色标题栏，移除卡片内部 1px 硬分割线
+- **全胶囊控件与高对比语义色**：按钮与阶段微标升级全圆角胶囊（主操作纯白反色高对比），`6px` 胶囊进度条（健康绿 `#73F94C` 填充），进度表计数使用 `Consolas` 等宽数字，WCAG AA ≥ 4.5:1 对比度全过
+- **离线导出聊天页同步暗化**：`report_html.py` 生成的离线聊天记录 HTML 页面同步切至炭灰玻璃暗色主题与 `tabular-nums` 排版
 
 ## V0.5.1 本版变更
 
@@ -131,7 +139,7 @@ V0.4.6 的报告合并与单实例全部保留。
 
 ## 下载安装
 
-当前版本是 **V0.5.1**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.2**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|

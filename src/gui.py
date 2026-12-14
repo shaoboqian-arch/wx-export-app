@@ -19,8 +19,8 @@ import export_list as el
 from common import APP_NAME, VERSION, prefs_path
 from ui_kit import (
     OK, WARN,
-    BG, TEXT, MUTED, ERR, MINT, SAND, BORDER, ERR_BG, CARD, CARD_LINE,
-    Tooltip, apply_icon, apply_island_style, center, fonts,
+    BG, TEXT, MUTED, ERR, MINT, SAND, BORDER, ERR_BG, ERR_BORDER, CARD, CARD_LINE,
+    Tooltip, apply_icon, apply_island_style, center, fonts, num_font,
     CapsuleButton, IslandEntry, IslandBar, PhaseBadge, DatePicker,
 )
 
@@ -139,7 +139,7 @@ class App:
             width=84, height=40, font=font_small)
         self.settings_btn.grid(row=2, column=2)
 
-        self.prog = IslandBar(f, height=8)
+        self.prog = IslandBar(f, height=6)
         self.prog.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(12, 0))
         self.prog.grid_remove()
 
@@ -224,7 +224,7 @@ class App:
             tk.Label(tbl, text=name, font=self.font_small, fg=TEXT, bg=BG,
                      anchor="w").grid(row=i, column=0, sticky="w", pady=1)
             for j, key in enumerate(("total", "ok", "failed"), 1):
-                v = tk.Label(tbl, text="0", font=(self.family, 9, "bold"), fg=TEXT, bg=BG,
+                v = tk.Label(tbl, text="0", font=num_font(10), fg=TEXT, bg=BG,
                              anchor="e")
                 v.grid(row=i, column=j, sticky="e", padx=(0, 8 if j < 3 else 0), pady=1)
                 self.cell[(g, key)] = v
@@ -249,7 +249,7 @@ class App:
             font=self.font_small, fg=OK, bg=CARD, anchor="w")
         self.fail_empty.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 4))
 
-        self.hint = tk.Frame(p, bg=ERR_BG, highlightbackground="#F5C2C0",
+        self.hint = tk.Frame(p, bg=ERR_BG, highlightbackground=ERR_BORDER,
                              highlightthickness=1, padx=12, pady=8)
         self.hint.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self.hint_label = tk.Label(

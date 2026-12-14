@@ -32,8 +32,7 @@ def _card(parent, title, font, row, pady=(0, 0)):
     inner.grid(row=0, column=0, sticky="ew")
     inner.columnconfigure(0, weight=1)
     tk.Label(inner, text=title, font=(font[0], 10, "bold"), bg=CARD, fg=TEXT, anchor="w").pack(
-        anchor="w", pady=(0, 6))
-    tk.Frame(inner, bg=CARD_LINE, height=1).pack(fill="x", pady=(0, 8))
+        anchor="w", pady=(0, 10))
     body = tk.Frame(inner, bg=CARD)
     body.pack(fill="both", expand=True)
     return body

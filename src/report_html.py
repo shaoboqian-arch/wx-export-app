@@ -49,22 +49,23 @@ BODY_KIND_ZH = {
 }
 
 CSS = """
-:root{--bg:#f6f7f9;--card:#ffffff;--line:#d8dde6;--ink:#182026;--muted:#525d6b;
-      --me:#e6f4f2;--me-line:#0d6e66;--other:#ffffff;--accent:#0d6e66;--on-mint:#ffffff;
-      --mint-hi:#095952;--sand:#eef0f4;--warn:#9a4d00;--err:#b42318;--err-bg:#fef3f2;
-      --link:#0d6e66;--link-on-me:#095952;--muted-on-me:#525d6b}
+:root{--bg:#050507;--card:#131316;--surface:#1c1c22;--line:#24242c;--ink:#ffffff;--muted:#9e9ea8;
+      --me:#162a14;--me-line:#2e5a28;--other:#131316;--accent:#ffffff;--on-mint:#050507;
+      --mint-hi:#e4e4ea;--sand:#202028;--warn:#ffcc00;--warn-bg:#2a220b;--warn-line:#554414;
+      --err:#ff5a50;--err-bg:#2a1214;--err-line:#5a2428;
+      --link:#73f94c;--link-on-me:#73f94c;--muted-on-me:#a6cba0}
 *{box-sizing:border-box}
-html{color-scheme:light}
-body{margin:0;background:var(--bg);color:var(--ink);
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;
      font:15px/1.62 "Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",sans-serif}
-::selection{background:var(--sand);color:var(--ink)}
-*{scrollbar-width:thin;scrollbar-color:var(--line) var(--bg)}
-*::-webkit-scrollbar{width:10px;height:10px}
-*::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;border:2px solid var(--bg)}
+::selection{background:#2e2e38;color:var(--ink)}
+*{scrollbar-width:thin;scrollbar-color:#3a3a44 var(--bg)}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-thumb{background:#3a3a44;border-radius:8px;border:2px solid var(--bg)}
 *::-webkit-scrollbar-track{background:var(--bg)}
 .wrap{max-width:860px;margin:0 auto;padding:28px 18px 64px}
 .skip{position:absolute;left:-9999px;top:0;background:var(--card);color:var(--ink);
-      padding:8px 12px;border:1px solid var(--line);border-radius:8px;z-index:9}
+      padding:8px 12px;border:1px solid var(--line);border-radius:10px;z-index:9}
 .skip:focus{left:8px;top:8px}
 h1{font-size:20px;margin:0 0 6px;font-weight:700;overflow-wrap:anywhere;word-break:normal}
 .meta{color:var(--muted);font-size:13px}
@@ -73,34 +74,34 @@ h1{font-size:20px;margin:0 0 6px;font-weight:700;overflow-wrap:anywhere;word-bre
       padding:4px 11px;font-size:12.5px;color:var(--muted)}
 .chip b{color:var(--ink);font-weight:600}
 .chip.full{background:var(--me);border-color:var(--me-line)}
-.chip.full b{color:var(--ink)}
-.chip.thumb{background:#fff8ed;border-color:#f0d9b5}
+.chip.full b{color:#73f94c}
+.chip.thumb{background:var(--warn-bg);border-color:var(--warn-line)}
 .chip.thumb b{color:var(--warn)}
-.chip.miss{background:var(--err-bg);border-color:#e8c4c0}
+.chip.miss{background:var(--err-bg);border-color:var(--err-line)}
 .chip.miss b{color:var(--err)}
 .row{display:flex;margin:0 0 12px;content-visibility:auto;contain-intrinsic-size:auto 72px}
 .row.me{justify-content:flex-end}
 .stack{max-width:78%;min-width:0}
 .who{font-size:12px;color:var(--muted);margin:0 0 3px 2px}
 .row.me .who{text-align:right;margin:0 2px 3px 0}
-.bubble{background:var(--other);border:1px solid var(--line);border-radius:12px;
+.bubble{background:var(--other);border:1px solid var(--line);border-radius:14px;
         padding:9px 12px;word-break:break-word;white-space:pre-wrap}
 .row.me .bubble{background:var(--me);border-color:var(--me-line)}
 .bubble img,.bubble video{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;
-        object-fit:contain;border-radius:8px;margin:2px 0}
+        object-fit:contain;border-radius:10px;margin:2px 0}
 .bubble audio{display:block;width:280px;max-width:100%;margin:2px 0}
-.badge{display:inline-block;margin-top:6px;font-size:11.5px;padding:1px 7px;
-       border-radius:6px;border:1px solid var(--line);color:var(--muted);background:var(--card);white-space:normal}
-.badge.warn{color:var(--warn);border-color:#f0d9b5;background:#fff8ed}
-.badge.err{color:var(--err);border-color:#e8c4c0;background:var(--err-bg)}
-/* 语音条：胶囊 + 声波 + 时长；己方靠右、图标在右。色跟随海岛主/次按钮。 */
+.badge{display:inline-block;margin-top:6px;font-size:11.5px;padding:1px 8px;
+       border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--surface);white-space:normal}
+.badge.warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+.badge.err{color:var(--err);border-color:var(--err-line);background:var(--err-bg)}
+/* 语音条：胶囊 + 声波 + 时长；己方靠右、图标在右。 */
 .voice{display:inline-flex;align-items:center;gap:8px;min-width:72px;max-width:100%;
-       height:34px;padding:0 12px;border:0;border-radius:17px;background:var(--sand);
+       height:34px;padding:0 12px;border:1px solid var(--line);border-radius:17px;background:var(--sand);
        color:var(--ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;
-       transition:background-color 160ms ease-out,transform 140ms ease-out}
-.row.me .voice{flex-direction:row-reverse;background:var(--accent);color:var(--on-mint)}
+       transition:background-color 160ms cubic-bezier(.22,1,.36,1),transform 140ms cubic-bezier(.22,1,.36,1)}
+.row.me .voice{flex-direction:row-reverse;background:var(--accent);border-color:var(--accent);color:var(--on-mint)}
 @media (hover:hover) and (pointer:fine){
-  .voice:hover{background:#f7f1e6}
+  .voice:hover{background:#2a2a35}
   .row.me .voice:hover{background:var(--mint-hi)}
   .voice.na:hover,.row.me .voice.na:hover{background:var(--sand)}
 }

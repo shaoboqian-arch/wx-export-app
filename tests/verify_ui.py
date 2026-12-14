@@ -24,7 +24,7 @@ from common import VERSION  # noqa: E402
 
 import gui  # noqa: E402
 import installer  # noqa: E402
-from ui_kit import fonts, icon_path  # noqa: E402
+from ui_kit import ERR, OK, WARN, fonts, icon_path  # noqa: E402
 from verify_gui import all_windows  # noqa: E402
 
 OUT = os.path.join(APP, "验证输出")
@@ -90,7 +90,7 @@ def main():
     check("环境提示默认隐藏", not app.info.winfo_ismapped())
 
     long_text = "导出失败：缺少数据库密钥 C:/Users/用户/.wechat-cli/all_keys.json；请先运行 extract_keys.py 取密钥，然后重新启动本程序，再选择目标文件夹与日期范围重试。"
-    app.set_state(long_text, "#b42318")
+    app.set_state(long_text, ERR)
     root.update()
     check("长文本显示被截断", len(app.state.cget("text")) <= 76,
           f"显示 {len(app.state.cget('text'))} 字")
@@ -109,7 +109,7 @@ def main():
     app.prog.start(14)
     app.show_panel()
     app.set_phase("export")
-    app.set_state("正在还原并写出文件…", "#b45309")
+    app.set_state("正在还原并写出文件…", WARN)
     root.update()
     root_y = root.winfo_rooty() + root.winfo_height()
     state_bottom = app.state.winfo_rooty() + app.state.winfo_reqheight()
@@ -124,7 +124,7 @@ def main():
     app.prog.grid_remove()
     app.busy = False
     app.hide_panel()
-    app.set_state("完成 · 完整 6 · 缩略图 0 · 未定位 0 · export-2026-11-15_2026-11-15-test", "#1a7f37")
+    app.set_state("完成 · 完整 6 · 缩略图 0 · 未定位 0 · export-2026-11-15_2026-11-15-test", OK)
     app.open_btn.grid()
     root.update()
     check("完成后打开文件夹按钮可用", bool(app.open_btn.winfo_ismapped()))
@@ -142,7 +142,7 @@ def main():
         c = r.get("counts", {})
         app.set_state(
             f"完成 · 完整 {c.get('完整', 0)} · 缩略图 {c.get('本地仅缩略图', 0)} · "
-            f"未定位 {c.get('未定位本体', 0)} · {r['batch']}", "#1a7f37")
+            f"未定位 {c.get('未定位本体', 0)} · {r['batch']}", OK)
         app.set_phase("done")
         app.show_panel()
         app.dirty = True
