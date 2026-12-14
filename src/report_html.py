@@ -52,7 +52,7 @@ CSS = """
 :root{--bg:#050507;--card:#131316;--surface:#1c1c22;--line:#24242c;--ink:#ffffff;--muted:#9e9ea8;
       --me:#162a14;--me-line:#2e5a28;--other:#131316;--accent:#ffffff;--on-mint:#050507;
       --mint-hi:#e4e4ea;--sand:#202028;--warn:#ffcc00;--warn-bg:#2a220b;--warn-line:#554414;
-      --err:#ff5a50;--err-bg:#2a1214;--err-line:#5a2428;
+      --err:#ff453a;--err-bg:#2a1214;--err-line:#5a2428;
       --link:#73f94c;--link-on-me:#73f94c;--muted-on-me:#a6cba0}
 *{box-sizing:border-box}
 html{color-scheme:dark}
