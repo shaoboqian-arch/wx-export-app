@@ -21,14 +21,14 @@ from ui_kit import (
     OK, WARN,
     BG, TEXT, MUTED, ERR, MINT, SAND, BORDER, ERR_BG, ERR_BORDER, CARD, CARD_LINE,
     Tooltip, apply_icon, apply_island_style, center, fonts, num_font,
-    CapsuleButton, IslandEntry, IslandBar, PhaseBadge, DatePicker,
+    CapsuleButton, GlassCard, GlassScrollbar, IslandEntry, IslandBar, PhaseBadge, DatePicker,
 )
 
-W = 600
-BASE_H = 268
-PANEL_H = 376
-PANEL_COMPACT_H = 236
-HINT_H = 96
+W = 620
+BASE_H = 336
+PANEL_H = 408
+PANEL_COMPACT_H = 266
+HINT_H = 98
 PROG_H = 22
 GROUPS = (("image", "图片"), ("video", "视频"), ("other", "其他资料"))
 PHASES = (("index", "读取"), ("export", "导出"), ("report", "清单"), ("done", "完成"))
@@ -103,48 +103,62 @@ class App:
 
         f = tk.Frame(root, bg=BG, padx=24, pady=18)
         f.pack(fill="both", expand=True)
-        f.columnconfigure(1, weight=1)
-        f.rowconfigure(5, weight=1)
+        f.columnconfigure(0, weight=1)
+        f.rowconfigure(4, weight=1)
 
-        tk.Label(f, text="目标文件夹", font=font_main, bg=BG, fg=MUTED).grid(
+        # 标题行（对齐抖音收藏整理与 QuotaView V3 液态玻璃头部）
+        head = tk.Frame(f, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        tk.Label(head, text="微信收藏导出", font=(family, 15, "bold"),
+                 bg=BG, fg=TEXT, anchor="w").pack(side="left")
+        PhaseBadge(head, text=f"V{VERSION}", font=(family, 8), width=52, height=20, bg=BG).pack(
+            side="left", padx=(10, 0), pady=(2, 0))
+
+        # 主操作圆角炭灰玻璃卡片（内部保留 row/col 网格契约）
+        form_card = GlassCard(f, parent_bg=BG, fill=CARD, radius=14, padx=18, pady=16)
+        form_card.grid(row=1, column=0, sticky="ew")
+        fc = form_card.body
+        fc.columnconfigure(1, weight=1)
+
+        tk.Label(fc, text="目标文件夹", font=font_main, bg=CARD, fg=MUTED).grid(
             row=0, column=0, sticky="w", pady=(2, 12))
-        self.dest = IslandEntry(f, font=font_main, path=True, path_font=font_small,
-                                panel_bg=BG)
+        self.dest = IslandEntry(fc, font=font_main, path=True, path_font=font_small,
+                                panel_bg=CARD)
         self.dest.grid(row=0, column=1, sticky="ew", pady=(2, 12), padx=(12, 8))
         self.browse_btn = CapsuleButton(
-            f, text="浏览…", command=self.pick, width=84, height=36,
-            font=font_small, primary=False)
+            fc, text="浏览…", command=self.pick, width=84, height=36,
+            font=font_small, primary=False, bg=CARD)
         self.browse_btn.grid(row=0, column=2, pady=(2, 12))
 
-        tk.Label(f, text="日期范围", font=font_main, bg=BG, fg=MUTED).grid(
-            row=1, column=0, sticky="w", pady=(0, 18))
-        self.date_row = rng = tk.Frame(f, bg=BG)
-        rng.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(12, 0), pady=(0, 18))
+        tk.Label(fc, text="日期范围", font=font_main, bg=CARD, fg=MUTED).grid(
+            row=1, column=0, sticky="w", pady=(0, 16))
+        self.date_row = rng = tk.Frame(fc, bg=CARD)
+        rng.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(12, 0), pady=(0, 16))
         rng.columnconfigure(0, weight=1)
         rng.columnconfigure(2, weight=1)
-        self.frm = IslandEntry(rng, font=font_main, width=10, pxwidth=160, panel_bg=BG)
-        self.to = IslandEntry(rng, font=font_main, width=10, pxwidth=160, panel_bg=BG)
+        self.frm = IslandEntry(rng, font=font_main, width=10, pxwidth=160, panel_bg=CARD)
+        self.to = IslandEntry(rng, font=font_main, width=10, pxwidth=160, panel_bg=CARD)
         self.frm.grid(row=0, column=0, sticky="ew")
-        tk.Label(rng, text="—", font=font_main, bg=BG, fg=MUTED).grid(
+        tk.Label(rng, text="—", font=font_main, bg=CARD, fg=MUTED).grid(
             row=0, column=1, padx=10)
         self.to.grid(row=0, column=2, sticky="ew")
         self._cal_from = DatePicker(self.frm, font=font_small, embedded=True)
         self._cal_to = DatePicker(self.to, font=font_small, embedded=True)
 
-        self.btn = CapsuleButton(f, text="导出", command=self.start, primary=True,
-                                 height=40, font=(family, 10, "bold"))
+        self.btn = CapsuleButton(fc, text="导出", command=self.start, primary=True,
+                                 height=38, font=(family, 10, "bold"), bg=CARD)
         self.btn.grid(row=2, column=0, columnspan=2, sticky="ew", padx=(0, 8))
         self.settings_btn = CapsuleButton(
-            f, text="设置", command=self.open_settings,
-            width=84, height=40, font=font_small)
+            fc, text="设置", command=self.open_settings,
+            width=84, height=38, font=font_small, bg=CARD)
         self.settings_btn.grid(row=2, column=2)
 
-        self.prog = IslandBar(f, height=6)
-        self.prog.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+        self.prog = IslandBar(f, height=6, bg=BG)
+        self.prog.grid(row=2, column=0, sticky="ew", pady=(12, 0))
         self.prog.grid_remove()
 
         sf = tk.Frame(f, bg=BG)
-        sf.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+        sf.grid(row=3, column=0, sticky="ew", pady=(12, 0))
         sf.columnconfigure(0, weight=1)
         self.state = tk.Label(sf, text="", font=font_small, fg=MUTED, bg=BG,
                               anchor="w", wraplength=300, justify="left",
@@ -174,7 +188,7 @@ class App:
             w.bind("<space>", lambda _e, g=getter: self.show_full(g()))
 
         self.panel = self._build_panel(f)
-        self.panel.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(12, 0))
+        self.panel.grid(row=4, column=0, sticky="nsew", pady=(12, 0))
         self.panel.grid_remove()
 
         prefs = _load_prefs()
@@ -195,8 +209,8 @@ class App:
 
     # ---------------------------------------------------------------- 进度表
     def _build_panel(self, parent):
-        p = tk.Frame(parent, bg=CARD, highlightbackground=CARD_LINE,
-                     highlightthickness=1, padx=18, pady=14)
+        outer = GlassCard(parent, parent_bg=BG, fill=CARD, radius=14, padx=18, pady=15)
+        p = outer.body
         p.columnconfigure(0, weight=1)
         p.rowconfigure(3, weight=1)
 
@@ -209,25 +223,42 @@ class App:
             badge.grid(row=0, column=i, padx=(0, 8))
             self.phase_labels[key] = badge
 
-        tbl = tk.Frame(p, bg=BG, highlightbackground=CARD_LINE, highlightthickness=1,
-                       padx=16, pady=10)
-        tbl.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(12, 10))
-        tbl.columnconfigure(0, weight=2)
-        for j in (1, 2, 3):
-            tbl.columnconfigure(j, weight=1)
-        for j, c in enumerate(("类别", "总数", "完整", "未取到原件")):
-            tk.Label(tbl, text=c, font=self.font_small, fg=MUTED, bg=BG,
-                     anchor="w" if j == 0 else "e").grid(
-                row=0, column=j, sticky="ew", padx=(0, 8 if j < 3 else 0), pady=(0, 4))
+        # QuotaView V3 三栏 KPI 玻璃指标卡
+        kpi_row = tk.Frame(p, bg=CARD)
+        kpi_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(14, 12))
+        for j in range(len(GROUPS)):
+            kpi_row.columnconfigure(j, weight=1, uniform="kpi")
         self.cell = {}
-        for i, (g, name) in enumerate(GROUPS, 1):
-            tk.Label(tbl, text=name, font=self.font_small, fg=TEXT, bg=BG,
-                     anchor="w").grid(row=i, column=0, sticky="w", pady=1)
-            for j, key in enumerate(("total", "ok", "failed"), 1):
-                v = tk.Label(tbl, text="0", font=num_font(10), fg=TEXT, bg=BG,
-                             anchor="e")
-                v.grid(row=i, column=j, sticky="e", padx=(0, 8 if j < 3 else 0), pady=1)
-                self.cell[(g, key)] = v
+        tile_fill = "#1A1A1A"
+        for j, (g, name) in enumerate(GROUPS):
+            pad_r = (0, 8) if j < len(GROUPS) - 1 else (0, 0)
+            tile = GlassCard(
+                kpi_row, parent_bg=CARD, fill=tile_fill, radius=12,
+                padx=12, pady=10, top_rim=0.14, bot_rim=0.05, side_rim=0.02,
+            )
+            tile.grid(row=0, column=j, sticky="ew", padx=pad_r)
+            tb = tile.body
+            tk.Label(tb, text=name, font=self.font_small, fg=MUTED, bg=tile_fill,
+                     anchor="w").pack(fill="x")
+            total_lbl = tk.Label(tb, text="0", font=num_font(16, bold=True), fg=TEXT,
+                                 bg=tile_fill, anchor="w")
+            total_lbl.pack(fill="x", pady=(2, 4))
+            self.cell[(g, "total")] = total_lbl
+
+            sub = tk.Frame(tb, bg=tile_fill)
+            sub.pack(fill="x")
+            tk.Label(sub, text="完整 ", font=self.font_small, fg=MUTED,
+                     bg=tile_fill).pack(side="left")
+            ok_lbl = tk.Label(sub, text="0", font=num_font(9, bold=True), fg=OK,
+                              bg=tile_fill)
+            ok_lbl.pack(side="left")
+            tk.Label(sub, text="  ·  未取到 ", font=self.font_small, fg=MUTED,
+                     bg=tile_fill).pack(side="left")
+            fail_lbl = tk.Label(sub, text="0", font=num_font(9, bold=True), fg=MUTED,
+                                bg=tile_fill)
+            fail_lbl.pack(side="left")
+            self.cell[(g, "ok")] = ok_lbl
+            self.cell[(g, "failed")] = fail_lbl
 
         self.fail_title = tk.Label(p, text="未取到原件 0",
                                    font=self.font_small, fg=MUTED, bg=CARD, anchor="w")
@@ -238,7 +269,7 @@ class App:
         self.tree.heading("reason", text="原因")
         self.tree.column("name", width=310, anchor="w")
         self.tree.column("reason", width=210, anchor="w")
-        self.tree_sb = ttk.Scrollbar(p, orient="vertical", command=self.tree.yview)
+        self.tree_sb = GlassScrollbar(p, orient="vertical", command=self.tree.yview, bg=CARD, width=10)
         self.tree.configure(yscrollcommand=self.tree_sb.set)
         self.tree.grid(row=3, column=0, sticky="nsew")
         self.tree_sb.grid(row=3, column=1, sticky="ns")
@@ -249,15 +280,17 @@ class App:
             font=self.font_small, fg=OK, bg=CARD, anchor="w")
         self.fail_empty.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 4))
 
-        self.hint = tk.Frame(p, bg=ERR_BG, highlightbackground=ERR_BORDER,
-                             highlightthickness=1, padx=12, pady=8)
+        self.hint = GlassCard(
+            p, parent_bg=CARD, fill=ERR_BG, radius=10, padx=14, pady=10,
+            top_rim=0.24, bot_rim=0.08, side_rim=0.04, rim_hex=ERR,
+        )
         self.hint.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         self.hint_label = tk.Label(
-            self.hint, text=RETRY_HINT, font=self.font_small, fg=TEXT, bg=ERR_BG,
+            self.hint.body, text=RETRY_HINT, font=self.font_small, fg=TEXT, bg=ERR_BG,
             justify="left", anchor="w", wraplength=520)
         self.hint_label.pack(fill="x")
         self.hint.grid_remove()
-        return p
+        return outer
 
     def resize(self):
         h = BASE_H
@@ -323,7 +356,11 @@ class App:
 
     def refresh_table(self):
         for (g, key), lbl in self.cell.items():
-            lbl.configure(text=str(self.stats[g][key]))
+            val = int(self.stats[g][key])
+            if key == "failed":
+                lbl.configure(text=str(val), fg=ERR if val > 0 else MUTED)
+            else:
+                lbl.configure(text=str(val))
         bad = len(self.failed)
         title = f"未取到原件 {bad}"
         if self.pack_failed:
@@ -680,7 +717,7 @@ def show_already_running():
     root.mainloop()
 
 
-def run():
+def run_tk():
     try:
         root = tk.Tk()
         apply_island_style(root)
@@ -700,3 +737,14 @@ def run():
         except Exception:
             pass
         raise
+
+
+def run():
+    if os.environ.get("USE_TK_UI") != "1":
+        try:
+            import web_ui
+            if web_ui.run():
+                return 0
+        except Exception:
+            pass
+    return run_tk()

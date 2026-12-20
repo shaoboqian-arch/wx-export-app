@@ -15,7 +15,7 @@ import mcp_config
 from common import APP_NAME, VERSION
 from ui_kit import (
     BG, BORDER, CARD, CARD_LINE, ERR, MUTED, PAPER, SAND, SURFACE, TEXT, TRACK, WHITE, OK, NEUTRAL, WARN,
-    CapsuleButton, IslandEntry, Tooltip, _round_rect,
+    CapsuleButton, GlassCard, GlassScrollbar, IslandEntry, Tooltip, _render_glass_photo,
     apply_icon, apply_island_style, center, fonts,
 )
 
@@ -34,11 +34,9 @@ def _mono(root):
 
 
 def _card(parent, title, font, row, pady=(0, 0)):
-    outer = tk.Frame(parent, bg=CARD, highlightbackground=CARD_LINE, highlightthickness=1)
+    outer = GlassCard(parent, parent_bg=BG, fill=CARD, radius=14, padx=18, pady=14)
     outer.grid(row=row, column=0, sticky="ew", pady=pady)
-    outer.columnconfigure(0, weight=1)
-    inner = tk.Frame(outer, bg=CARD, padx=18, pady=12)
-    inner.grid(row=0, column=0, sticky="ew")
+    inner = outer.body
     inner.columnconfigure(0, weight=1)
     tk.Label(inner, text=title, font=(font[0], 11, "bold"), bg=CARD, fg=TEXT, anchor="w").pack(
         anchor="w", pady=(0, 10))
@@ -71,7 +69,7 @@ class IslandCodeWell(tk.Frame):
             bg=SURFACE, fg=TEXT, insertbackground=TEXT,
             selectbackground=TRACK, selectforeground=TEXT, padx=2, pady=2)
         self.text.grid(row=0, column=0, sticky="nsew")
-        sb = ttk.Scrollbar(inner, orient="vertical", command=self.text.yview)
+        sb = GlassScrollbar(inner, orient="vertical", command=self.text.yview, bg=SURFACE, width=10)
         sb.grid(row=0, column=1, sticky="ns")
         self.text.configure(yscrollcommand=sb.set)
         self._canvas.bind("<Configure>", self._draw)
@@ -84,7 +82,12 @@ class IslandCodeWell(tk.Frame):
         w, h = int(c.winfo_width()), int(c.winfo_height())
         if w < 8 or h < 8:
             return
-        _round_rect(c, 1, 1, w - 1, h - 1, 10.0, fill=SURFACE, outline=BORDER)
+        self._bg_img = _render_glass_photo(
+            c, w - 2, h - 2, 10.0,
+            bg_hex=c.cget("bg") or CARD, fill_hex=SURFACE,
+            top_rim_a=0.14, bot_rim_a=0.06, side_rim_a=0.03,
+        )
+        c.create_image(1, 1, anchor="nw", image=self._bg_img)
 
 
 class SettingsUI:

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>微信收藏导出</title>
+  <link rel="stylesheet" href="./design-tokens.css" />
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <div id="shell" class="shell lg-shell">
+    <!-- 融合式无边框标题栏 -->
+    <header id="titlebar" class="titlebar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11"></path>
+            <path d="M7.5 11.5 12 16l4.5-4.5"></path>
+            <path d="M5 20h14"></path>
+          </svg>
+        </span>
+        <h1>微信收藏导出</h1>
+        <span id="version-badge" class="ver-pill num-hero">V0.5.2</span>
+      </div>
+      <div class="win-controls">
+        <button id="btn-min" class="chrome-btn lg-chrome-btn" type="button" title="最小化" aria-label="最小化">
+          <svg viewBox="0 0 12 12" width="10" height="10"><path d="M2.2 6h7.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+        </button>
+        <button id="btn-close" class="chrome-btn chrome-close lg-chrome-btn" type="button" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 12 12" width="10" height="10"><path d="M2.8 2.8l6.4 6.4M9.2 2.8L2.8 9.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主视图 -->
+    <main id="view-main" class="view">
+      <section class="card lg-card form-card">
+        <div class="form-row">
+          <label class="field-label" for="input-dest">目标文件夹</label>
+          <input id="input-dest" class="field-input path-input" type="text" spellcheck="false" autocomplete="off" />
+          <button id="btn-browse" class="pill-btn lg-pill" type="button">浏览…</button>
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="input-from">日期范围</label>
+          <div class="date-range">
+            <div class="date-wrap">
+              <input id="input-from" class="field-input date-input num-hero" type="text" placeholder="YYYY-MM-DD" maxlength="10" spellcheck="false" />
+              <button class="cal-trigger" data-target="input-from" type="button" aria-label="选择起始日期">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                  <rect x="2" y="3.2" width="12" height="10.8" rx="2"/>
+                  <path d="M2 6.5h12M5.2 2v2.4M10.8 2v2.4"/>
+                </svg>
+              </button>
+            </div>
+            <span class="range-dash">—</span>
+            <div class="date-wrap">
+              <input id="input-to" class="field-input date-input num-hero" type="text" placeholder="YYYY-MM-DD" maxlength="10" spellcheck="false" />
+              <button class="cal-trigger" data-target="input-to" type="button" aria-label="选择结束日期">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                  <rect x="2" y="3.2" width="12" height="10.8" rx="2"/>
+                  <path d="M2 6.5h12M5.2 2v2.4M10.8 2v2.4"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="action-row">
+          <button id="btn-primary" class="pill-btn lg-pill primary-btn" type="button">导出</button>
+          <button id="btn-settings" class="pill-btn lg-pill settings-btn" type="button">设置</button>
+        </div>
+      </section>
+
+      <!-- 6px 分段进度条 -->
+      <div id="prog-wrap" class="prog-wrap" hidden>
+        <div id="prog-bar" class="quota-bar">
+          <i id="prog-fill" class="fill" style="width: 0%"></i>
+          <i id="prog-rest" class="rest" style="flex: 1"></i>
+        </div>
+      </div>
+
+      <!-- 状态行 -->
+      <div class="status-row">
+        <button id="state-btn" class="state-text" type="button"></button>
+        <button id="info-btn" class="info-pill" type="button" hidden title="查看环境提示">ⓘ</button>
+        <div class="status-actions">
+          <button id="btn-retry" class="pill-btn lg-pill small-pill" type="button" hidden>补导</button>
+          <button id="btn-open" class="pill-btn lg-pill small-pill" type="button" hidden>打开文件夹</button>
+        </div>
+      </div>
+
+      <!-- 展开式进度卡片 -->
+      <section id="panel" class="card lg-card panel-card" hidden>
+        <div class="phase-row">
+          <span class="phase-pill lg-pill" data-phase="index">读取</span>
+          <span class="phase-pill lg-pill" data-phase="export">导出</span>
+          <span class="phase-pill lg-pill" data-phase="report">清单</span>
+          <span class="phase-pill lg-pill" data-phase="done">完成</span>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-tile">
+            <div class="kpi-label">图片</div>
+            <div id="kpi-image-total" class="kpi-num num-hero">0</div>
+            <div class="kpi-sub">完整 <b id="kpi-image-ok" class="num-hero tone-ok">0</b> · 未取到 <b id="kpi-image-fail" class="num-hero">0</b></div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">视频</div>
+            <div id="kpi-video-total" class="kpi-num num-hero">0</div>
+            <div class="kpi-sub">完整 <b id="kpi-video-ok" class="num-hero tone-ok">0</b> · 未取到 <b id="kpi-video-fail" class="num-hero">0</b></div>
+          </div>
+          <div class="kpi-tile">
+            <div class="kpi-label">其他资料</div>
+            <div id="kpi-other-total" class="kpi-num num-hero">0</div>
+            <div class="kpi-sub">完整 <b id="kpi-other-ok" class="num-hero tone-ok">0</b> · 未取到 <b id="kpi-other-fail" class="num-hero">0</b></div>
+          </div>
+        </div>
+
+        <div id="fail-title" class="fail-title">未取到原件 0</div>
+        <div id="fail-empty" class="fail-empty tone-ok">全部条目已就绪，无未取到原件</div>
+        <div id="fail-list" class="fail-list" hidden></div>
+
+        <div id="retry-hint" class="retry-hint" hidden>
+          未取到原件时，请按下面做完再点「补导」（只补这些条目，不必重选日期和文件夹）：<br/>
+          · 图片：请在微信中点开该图大图并等加载完成<br/>
+          · 视频：请在微信中真正播放该视频<br/>
+          · 头部缺失：补齐图片密钥后再补导
+        </div>
+      </section>
+    </main>
+
+    <!-- 设置视图 -->
+    <main id="view-settings" class="view" hidden>
+      <div class="subview-head">
+        <button id="btn-settings-back" class="pill-btn lg-pill small-pill" type="button">← 返回</button>
+        <span class="subview-title">设置</span>
+      </div>
+
+      <section class="card lg-card sub-card">
+        <div class="card-title">MCP 接入</div>
+        <div class="kv-row">
+          <span class="kv-key">程序路径</span>
+          <input id="mcp-cmd" class="field-input path-input" type="text" readonly />
+        </div>
+        <div class="kv-row kv-top">
+          <span class="kv-key">配置片段</span>
+          <pre id="mcp-fragment" class="code-well"></pre>
+        </div>
+        <div class="btn-group">
+          <button id="btn-mcp-copy" class="pill-btn lg-pill small-pill" type="button">复制配置</button>
+          <button id="btn-mcp-write" class="pill-btn lg-pill small-pill primary-inline" type="button">写入配置</button>
+          <button id="btn-mcp-test" class="pill-btn lg-pill small-pill" type="button">测试连接</button>
+        </div>
+        <div id="mcp-inspect" class="sub-hint"></div>
+        <div class="sub-hint faint">写入只增改本服务条目，不覆盖已有连接器；保存后需在连接器管理页点「信任」</div>
+      </section>
+
+      <section class="card lg-card sub-card">
+        <div class="card-title">本机环境</div>
+        <div class="env-grid">
+          <span class="kv-key">账号目录</span><span id="env-root" class="env-val">检查中…</span>
+          <span class="kv-key">数据库密钥</span><span id="env-db" class="env-val">检查中…</span>
+          <span class="kv-key">图片密钥</span><span id="env-img" class="env-val">检查中…</span>
+          <span class="kv-key">状态</span><span id="env-ready" class="env-val">检查中…</span>
+        </div>
+        <div class="env-foot">
+          <span id="settings-state" class="sub-hint"></span>
+          <button id="btn-env-refresh" class="pill-btn lg-pill small-pill" type="button">刷新</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 初始化环境视图 -->
+    <main id="view-setup" class="view" hidden>
+      <div class="subview-head">
+        <button id="btn-setup-back" class="pill-btn lg-pill small-pill" type="button">← 返回</button>
+        <span class="subview-title">初始化本机环境</span>
+      </div>
+      <section class="card lg-card sub-card">
+        <div class="card-title">1. 选择微信账号目录</div>
+        <div class="form-row">
+          <select id="setup-roots" class="field-input"></select>
+          <button id="btn-setup-scan" class="pill-btn lg-pill small-pill" type="button">重新扫描</button>
+        </div>
+        <div id="setup-msg" class="sub-hint">请先确保微信 4.x 已登录本机。</div>
+      </section>
+      <section class="card lg-card sub-card">
+        <div class="card-title">2. 提取本地密钥</div>
+        <div class="btn-group">
+          <button id="btn-setup-db" class="pill-btn lg-pill primary-inline" type="button">提取数据库密钥</button>
+          <button id="btn-setup-img" class="pill-btn lg-pill" type="button">捕获图片密钥</button>
+        </div>
+        <div class="sub-hint faint">提示：捕获图片密钥前，请先在微信收藏里点开一张图片等待加载完成。</div>
+      </section>
+    </main>
+
+    <!-- 日历弹层 -->
+    <div id="calendar-pop" class="calendar-pop lg-card" hidden>
+      <div class="cal-head">
+        <button id="cal-prev" class="cal-nav" type="button">‹</button>
+        <span id="cal-title" class="cal-title num-hero"></span>
+        <button id="cal-next" class="cal-nav" type="button">›</button>
+      </div>
+      <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div id="cal-grid" class="cal-grid"></div>
+      <div class="cal-foot">
+        <button id="cal-today" class="pill-btn lg-pill tiny-pill" type="button">今天</button>
+      </div>
+    </div>
+
+    <!-- 详情模态框 -->
+    <div id="modal-mask" class="modal-mask" hidden>
+      <div class="modal-box lg-card">
+        <div id="modal-title" class="modal-title">详情</div>
+        <div id="modal-body" class="modal-body"></div>
+        <div class="modal-foot">
+          <button id="modal-ok" class="pill-btn lg-pill small-pill primary-inline" type="button">知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

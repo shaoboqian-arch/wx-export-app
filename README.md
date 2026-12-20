@@ -6,10 +6,10 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.2-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.3-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
-![GUI](https://img.shields.io/badge/GUI-Tkinter-794f27.svg)
+![GUI](https://img.shields.io/badge/GUI-WebView2%20%2B%20Tkinter-794f27.svg)
 
 </div>
 
@@ -20,6 +20,13 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.3 本版变更
+
+界面外壳升级为 **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：
+
+- **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：采用 WinForms + WebView2 透明宿主直连 DWM Acrylic 亚克力材质与圆角窗口，对齐炭灰玻璃三层材质规范（`design-tokens.css`、`Asta Sans` 字体与 `tabular-nums` 等宽数字）
+- **无感兜底与核心零侵入**：缺少 WebView2 Runtime 或设置 `USE_TK_UI=1` 时自动回退 Tkinter 暗色界面；导出、补导、`--cli`、`--mcp` 引擎完全沿用既有真源
 
 ## V0.5.2 本版变更
 
@@ -133,13 +140,14 @@ V0.4.6 的报告合并与单实例全部保留。
 
 | 层级 | 技术选型 |
 |:---:|:---|
-| 语言与界面 | Python 3.12 + Tkinter 自绘 |
-| 打包 | PyInstaller 单文件 exe |
+| 界面外壳 | WinForms + WebView2 透明宿主（`GlassHost.exe`）+ HTML/CSS/JS 前端（Win11 DWM Acrylic 液态玻璃，缺失 Runtime 或 `USE_TK_UI=1` 时自动回退 Tkinter） |
+| 核心引擎 | Python 3.12（导出、补导、CLI、MCP） |
+| 打包 | PyInstaller 单文件 exe + built-in `csc.exe` 编译宿主 |
 | 协议 | 本地 MCP stdio（可选） |
 
 ## 下载安装
 
-当前版本是 **V0.5.2**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.3**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|
@@ -208,7 +216,8 @@ python build/build.py
 
 ```
 wx-export-app/
-├── src/           # 程序源码（界面、导出引擎、MCP、安装器）
+├── host/          # WinForms + WebView2 原生液态玻璃宿主源码与依赖库（GlassHost.cs / lib/）
+├── src/           # 程序源码（web_ui.py / ui/ 前端、导出引擎、MCP、安装器、Tkinter 兜底界面）
 ├── build/         # 构建脚本与依赖隔离
 ├── tests/         # 测试与复检
 ├── dist/          # 构建产出说明（安装包走 Releases）

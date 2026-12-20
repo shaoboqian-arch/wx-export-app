@@ -39,7 +39,7 @@ def all_windows():
             return True
         cls = ctypes.create_unicode_buffer(64)
         user32.GetClassNameW(hwnd, cls, 64)
-        if cls.value != "TkTopLevel":
+        if cls.value != "TkTopLevel" and not cls.value.startswith("WindowsForms10.Window"):
             return True
         n = user32.GetWindowTextLengthW(hwnd)
         if n <= 0:
