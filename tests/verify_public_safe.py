@@ -3,6 +3,7 @@
 
 用法：
     python tests/verify_public_safe.py            # 检查当前仓库
+    python tests/verify_public_safe.py --require-artifacts   # 发版前：dist/ 必须有当前版本成品包
     SKIP_PUBLIC_CHECK=1 git push                  # 明知故犯时绕过本地 pre-push 钩子
 
 检查项（任一 FAIL 退出码 1）：
@@ -15,13 +16,17 @@
   7. 提交作者邮箱           全部可达提交必须是 noreply
   8. 标签指向               tag 必须落在当前历史内（防孤儿 tag 指回净化前）
   9. 名单文件未被跟踪       public_safe.local.txt 不得出现在 git ls-files
+ 10. 成品包内容隐私         dist/ 下当前版本 Setup exe / 便携 zip 的字节与 zip 文件白名单
+                           （没有成品包时标注 SKIP；--require-artifacts 时缺包即 FAIL）
+ 11. 对外文案一致           README.md / dist/README.md / 说明模板的版本号与交付文件名一致
 
-只读：不修改任何文件。
+只读：不修改任何文件。命中敏感词时只报位置，不打印敏感词原文。
 """
 import os
 import re
 import subprocess
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCAL_LIST = os.path.join("tests", "public_safe.local.txt")
@@ -117,7 +122,131 @@ def scan_patterns(local_secrets):
     return hard, wid, mail, path, phone
 
 
-def main():
+APP_NAME = "微信收藏导出"
+# 便携版 zip 只允许这三个文件
+PORTABLE_ALLOWED = {f"{APP_NAME}/{APP_NAME}.exe", f"{APP_NAME}/说明.md", f"{APP_NAME}/版本.txt"}
+# 成品包字节里额外识别的合成/真实 wxid：后缀 8 位以上即拦（源码文本仍按第 2 项的 12 位口径）
+ARTIFACT_WXID_RE = re.compile(r"wxid_[a-z0-9_-]{8,}")
+
+
+def current_version():
+    """读取唯一版本真源 src/common.py 的 VERSION。"""
+    m = re.search(r'^VERSION\s*=\s*"([^"]+)"', read_text("src/common.py") or "", re.M)
+    return m.group(1) if m else ""
+
+
+def _decode_views(data):
+    """同一段字节按 UTF-8 与 UTF-16LE 两种方式解码，覆盖二进制里的宽字符串。"""
+    return (data.decode("utf-8", "ignore"), data.decode("utf-16-le", "ignore"))
+
+
+def scan_bytes(data, where, secrets):
+    """只读字节扫描：本机名单字面量、wxid、带真实用户名的绝对路径。只报位置与类别。"""
+    problems = []
+    views = list(_decode_views(data))  # 路径匹配区分大小写，与源码文本扫描口径一致
+    lows = [v.lower() for v in views]
+    for i, s in enumerate(secrets or [], 1):
+        if s and any(s in v for v in lows):
+            problems.append(f"{where} 命中名单第 {i} 项")
+    if any(ARTIFACT_WXID_RE.search(v) for v in lows):
+        problems.append(f"{where} 含 wxid")
+    for v in views:
+        for rx in PATH_RES:
+            for m in rx.finditer(v):
+                seg = m.group(1)
+                if seg in PATH_PLACEHOLDERS or seg.startswith(("<", "{", "$", "…")):
+                    continue
+                problems.append(f"{where} 含带真实用户名的绝对路径")
+                break
+    return sorted(set(problems))
+
+
+def scan_artifacts(local_secrets, version, dist_dir=None, require=False):
+    """成品包隐私。返回 (problems, checked, skipped)。
+
+    dist/ 下没有当前版本成品包时：默认 SKIP（skipped=True，不算失败）；
+    require=True（--require-artifacts）时缺包记为问题。只存在其中一个包时，扫存在的那个，
+    缺的那个在 require 模式下记为问题，否则只提示。
+    """
+    problems, checked = [], 0
+    if not version:
+        return ["读不到 src/common.py 的 VERSION"], 0, False
+    dist = dist_dir or os.path.join(ROOT, "dist")
+    exe = os.path.join(dist, f"{APP_NAME}-Setup-V{version}.exe")
+    zpath = os.path.join(dist, f"{APP_NAME}-V{version}-便携版.zip")
+    has_exe, has_zip = os.path.isfile(exe), os.path.isfile(zpath)
+    if not has_exe and not has_zip:
+        if require:
+            return [f"dist/ 下没有 V{version} 的 Setup exe 与便携版 zip（--require-artifacts）"], 0, False
+        return [], 0, True
+    secrets = local_secrets or []
+
+    if has_exe:
+        with open(exe, "rb") as f:
+            problems += scan_bytes(f.read(), "Setup exe", secrets)
+        checked += 1
+    elif require:
+        problems.append(f"缺少 V{version} Setup exe（--require-artifacts）")
+
+    if has_zip:
+        try:
+            with zipfile.ZipFile(zpath) as z:
+                names = z.namelist()
+                extra = sorted(set(names) - PORTABLE_ALLOWED)
+                if extra:
+                    problems.append(f"便携版夹带了 {len(extra)} 个非预期文件")
+                missing = sorted(PORTABLE_ALLOWED - set(names))
+                if missing:
+                    problems.append(f"便携版缺少 {len(missing)} 个应有文件")
+                for name in names:
+                    problems += scan_bytes(name.encode("utf-8"), "便携版文件名", secrets)
+                    problems += scan_bytes(z.read(name), f"便携版 {name}" if name in PORTABLE_ALLOWED
+                                           else "便携版非预期文件", secrets)
+                    checked += 1
+        except (zipfile.BadZipFile, OSError) as exc:
+            problems.append(f"便携版 zip 无法读取（{type(exc).__name__}）")
+        checked += 1
+    elif require:
+        problems.append(f"缺少 V{version} 便携版 zip（--require-artifacts）")
+    return problems, checked, False
+
+
+def scan_public_copy(version):
+    """对外文案：README.md / dist/README.md / 说明模板的版本号与交付文件名须与 VERSION 一致。"""
+    problems = []
+    if not version:
+        return ["读不到 VERSION"]
+    checks = {
+        "README.md": (f"version-V{version}-", f"当前版本是 **V{version}**"),
+        "dist/README.md": (f"# {APP_NAME} V{version}",
+                           f"{APP_NAME}-Setup-V{version}.exe",
+                           f"{APP_NAME}-V{version}-便携版.zip"),
+        "build/README.template.md": ("V{VERSION}", "{SETUP_EXE}", "{PORTABLE_ZIP}"),
+    }
+    for rel, needles in checks.items():
+        text = read_text(rel)
+        if text is None:
+            problems.append(f"{rel} 缺失或不是 UTF-8 文本")
+            continue
+        for n in needles:
+            if n not in text:
+                problems.append(f"{rel} 缺 {n}")
+    # 对外文档里不得出现其它版本号的交付文件名
+    for rel in ("README.md", "dist/README.md"):
+        text = read_text(rel) or ""
+        for m in re.finditer(rf"{APP_NAME}-(?:Setup-V|V)(\d+\.\d+\.\d+)(?:-便携版)?", text):
+            if m.group(1) != version:
+                problems.append(f"{rel} 交付文件名版本 V{m.group(1)} 与 V{version} 不一致")
+    return problems
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    require_artifacts = "--require-artifacts" in argv
+    unknown = [a for a in argv if a != "--require-artifacts"]
+    if unknown:
+        print("用法：python tests/verify_public_safe.py [--require-artifacts]")
+        return 2
     files = tracked_files()
     local_secrets = load_local_secrets()
     if local_secrets is None:
@@ -160,6 +289,16 @@ def main():
         if r.returncode != 0:
             orphan.append(t)
     check("所有标签都在当前历史内", not orphan, f"孤儿 tag {orphan}")
+
+    ver = current_version()
+    art, scanned, skipped = scan_artifacts(local_secrets, ver, require=require_artifacts)
+    if skipped:
+        print(f"SKIP 成品包内容隐私  dist/ 下没有 V{ver} 的 Setup exe 与便携版 zip，未扫描"
+              "（发版前请加 --require-artifacts 强制检查）", flush=True)
+    else:
+        check("成品包与便携版没有夹带本机信息", not art, f"V{ver} · 扫描 {scanned} 处 · {art[:3]}")
+    copy = scan_public_copy(ver)
+    check("对外材料版本号与交付文件名一致", not copy, f"V{ver} · {len(copy)} 处 · {copy[:3]}")
 
     failed = [n for n, ok in results if not ok]
     print(f"\n合计 {len(results)} 项 · 失败 {len(failed)} · 跟踪文件 {len(files)} 个")
