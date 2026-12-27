@@ -4,6 +4,7 @@
 用法：
     python tests/verify_public_safe.py            # 检查当前仓库
     python tests/verify_public_safe.py --require-artifacts   # 发版前：dist/ 必须有当前版本成品包
+    python tests/verify_public_safe.py --ci       # CI 干净克隆：跳过依赖本机未入库文件的两项
     SKIP_PUBLIC_CHECK=1 git push                  # 明知故犯时绕过本地 pre-push 钩子
 
 检查项（任一 FAIL 退出码 1）：
@@ -243,22 +244,31 @@ def scan_public_copy(version):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     require_artifacts = "--require-artifacts" in argv
-    unknown = [a for a in argv if a != "--require-artifacts"]
-    if unknown:
-        print("用法：python tests/verify_public_safe.py [--require-artifacts]")
+    ci_mode = "--ci" in argv
+    unknown = [a for a in argv if a not in ("--require-artifacts", "--ci")]
+    if unknown or (require_artifacts and ci_mode):
+        print("用法：python tests/verify_public_safe.py [--require-artifacts | --ci]")
         return 2
     files = tracked_files()
-    local_secrets = load_local_secrets()
-    if local_secrets is None:
-        check("已配置本机敏感词名单", False, f"缺少 {LOCAL_LIST}（可复制 tests/public_safe.local.example.txt）")
-    elif not local_secrets:
-        check("已配置本机敏感词名单", False, f"{LOCAL_LIST} 是空的，请写入要拦截的字面量")
+    if ci_mode:
+        # 干净克隆里没有未入库的本机名单，也没有本地 dist 成品包：
+        # 这两处跳过，其余全部按本机模式同样严格校验。
+        local_secrets = None
+        print("SKIP 已配置本机敏感词名单  （--ci：干净克隆没有未入库的 "
+              f"{LOCAL_LIST}，跳过名单配置与名单字面量两项）", flush=True)
     else:
-        check("已配置本机敏感词名单", True, f"{len(local_secrets)} 条（名单本身不进 Git）")
+        local_secrets = load_local_secrets()
+        if local_secrets is None:
+            check("已配置本机敏感词名单", False, f"缺少 {LOCAL_LIST}（可复制 tests/public_safe.local.example.txt）")
+        elif not local_secrets:
+            check("已配置本机敏感词名单", False, f"{LOCAL_LIST} 是空的，请写入要拦截的字面量")
+        else:
+            check("已配置本机敏感词名单", True, f"{len(local_secrets)} 条（名单本身不进 Git）")
 
     hard, wid, mail, path, phone = scan_patterns(local_secrets)
 
-    check("仓库里没有本机名单中的字面量", not hard, f"{len(hard)} 处 · {hard[:3]}")
+    if not ci_mode:
+        check("仓库里没有本机名单中的字面量", not hard, f"{len(hard)} 处 · {hard[:3]}")
     check("没有真实 wxid", not wid, f"{len(wid)} 处 · {wid[:3]}")
     check("没有非白名单邮箱", not mail, f"{len(mail)} 处 · {mail[:3]}")
     check("没有带真实用户名的绝对路径", not path, f"{len(path)} 处 · {path[:3]}")
@@ -291,12 +301,17 @@ def main(argv=None):
     check("所有标签都在当前历史内", not orphan, f"孤儿 tag {orphan}")
 
     ver = current_version()
-    art, scanned, skipped = scan_artifacts(local_secrets, ver, require=require_artifacts)
-    if skipped:
-        print(f"SKIP 成品包内容隐私  dist/ 下没有 V{ver} 的 Setup exe 与便携版 zip，未扫描"
-              "（发版前请加 --require-artifacts 强制检查）", flush=True)
+    if ci_mode:
+        art, scanned, skipped = [], 0, True
+        print("SKIP 成品包内容隐私  （--ci：干净克隆不携带本地 dist 成品包，跳过本机成品扫描）",
+              flush=True)
     else:
-        check("成品包与便携版没有夹带本机信息", not art, f"V{ver} · 扫描 {scanned} 处 · {art[:3]}")
+        art, scanned, skipped = scan_artifacts(local_secrets, ver, require=require_artifacts)
+        if skipped:
+            print(f"SKIP 成品包内容隐私  dist/ 下没有 V{ver} 的 Setup exe 与便携版 zip，未扫描"
+                  "（发版前请加 --require-artifacts 强制检查）", flush=True)
+        else:
+            check("成品包与便携版没有夹带本机信息", not art, f"V{ver} · 扫描 {scanned} 处 · {art[:3]}")
     copy = scan_public_copy(ver)
     check("对外材料版本号与交付文件名一致", not copy, f"V{ver} · {len(copy)} 处 · {copy[:3]}")
 
