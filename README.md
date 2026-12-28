@@ -6,7 +6,7 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.4-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.5-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
 ![GUI](https://img.shields.io/badge/GUI-WebView2%20%2B%20Tkinter-794f27.svg)
@@ -20,6 +20,13 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.5 本版变更
+
+修复设置页长内容垂直截断与视图滚动约束：
+
+- **滚动容器约束**：`.shell` 收敛为 `height: 100vh; overflow: hidden;`，`.view` 增加 `flex: 0 1 auto; min-height: 0; overflow-y: auto;` 与 `.view[hidden] { display: none; }`，短视图照常自适应收缩、长视图平滑滚动不裁切
+- **高度上限与回归门禁**：`syncHeight()` 软上限 `760 → 860`，切换视图重置 `scrollTop = 0`，`verify_web_ui.py` 新增滚动容器 CSS 回归断言
 
 ## V0.5.4 本版变更
 
@@ -155,7 +162,7 @@ V0.4.6 的报告合并与单实例全部保留。
 
 ## 下载安装
 
-当前版本是 **V0.5.4**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.5**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|

@@ -56,7 +56,7 @@
       const activeView = document.querySelector(".view:not([hidden])");
       if (!shell || !activeView) return;
       const h = Math.ceil(46 + activeView.scrollHeight + 22);
-      const clamped = Math.max(280, Math.min(h, 760));
+      const clamped = Math.max(280, Math.min(h, 860));
       if (force || Math.abs(clamped - state.lastHeight) > 4) {
         state.lastHeight = clamped;
         postHost({ type: "resize", width: 620, height: clamped, minWidth: 580, minHeight: 280 });
@@ -67,8 +67,13 @@
   function switchView(name) {
     state.view = name;
     for (const [id, key] of [["view-main", "main"], ["view-settings", "settings"], ["view-setup", "setup"]]) {
-      if (key === name) $(id).hidden = false;
-      else hideSurface($(id));
+      if (key === name) {
+        const el = $(id);
+        el.hidden = false;
+        el.scrollTop = 0;
+      } else {
+        hideSurface($(id));
+      }
     }
     hideSurface($("calendar-pop"));
     if (name === "settings") loadSettings();
