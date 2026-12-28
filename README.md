@@ -6,7 +6,7 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.3-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.4-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
 ![GUI](https://img.shields.io/badge/GUI-WebView2%20%2B%20Tkinter-794f27.svg)
@@ -20,6 +20,14 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.4 本版变更
+
+同步最新设计语言规范（《用量统计面板 · 设计语言拆解》`v3.3 · build.7` / 《高维 UI 设计体系》`v2.7.3`）：
+
+- **任务流辅助状态色**：`design-tokens.css` 增补 `--task-pending` / `--task-done: #57d98f` / `--task-fail`，`.phase-pill.is-done` 切至新版完成绿
+- **键盘焦点收敛与清理**：统一 `:focus-visible` 轮廓（鼠标点击不留焦点环），并新增 `hideSurface()` 在关闭弹窗、日历或切页时清理残留焦点
+- **圆角尺度对齐**：`.brand-icon` `7px → 8px`、`.fail-item` `9px → 10px`，同步标题栏初始版本角标
 
 ## V0.5.3 本版变更
 
@@ -147,7 +155,7 @@ V0.4.6 的报告合并与单实例全部保留。
 
 ## 下载安装
 
-当前版本是 **V0.5.3**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.4**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|
