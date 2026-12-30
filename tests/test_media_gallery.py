@@ -132,10 +132,11 @@ class ScanClassificationTests(GalleryBaseTest):
     def test_album_image_and_live_pairing(self):
         items = self.all_items()
         albums = [i for i in items if i["kind"] == "album"]
-        self.assertEqual(len(albums), 1)
-        self.assertEqual(albums[0]["count"], 3)
-        self.assertEqual(len(albums[0]["items"]), 3)
-        self.assertTrue(albums[0]["cover"].endswith("套图_01.jpg"))
+        self.assertEqual(len(albums), 2)
+        alb_main = next(a for a in albums if a["title"] == "套图")
+        self.assertEqual(alb_main["count"], 3)
+        self.assertEqual(len(alb_main["items"]), 3)
+        self.assertTrue(alb_main["cover"].endswith("套图_01.jpg"))
         self.assertFalse(any(i["name"] == "套图_01.jpg" and i["kind"] == "image" for i in items))
 
         imgs = [i for i in items if i["kind"] == "image"]
@@ -175,8 +176,7 @@ class ScanClassificationTests(GalleryBaseTest):
 
     def test_chat_pack_aggregated_and_not_scattered(self):
         res = self.mgr.scan_session(self.sid)
-        arcs = [i for i in res["items"] if i["kind"] == "archive"]
-        packs = [i for i in arcs if i["archiveSubtype"] == "chat_pack"]
+        packs = [i for i in res["items"] if i["kind"] == "chat" and i.get("archiveSubtype") == "chat_pack"]
         self.assertEqual(len(packs), 1)
         p = packs[0]
         self.assertTrue(p["entryPath"].endswith("/000001_2026-01-05/index.html"))
@@ -189,35 +189,73 @@ class ScanClassificationTests(GalleryBaseTest):
                          "聊天包内部附件不得重复铺在父列表")
         # 按发送人分组查看同样不展开包内附件
         g_items = self.mgr.scan_session(self.sid, group="发送人甲")["items"]
-        self.assertEqual(len([i for i in g_items if i["kind"] == "archive" and i["archiveSubtype"] == "chat_pack"]), 1)
+        self.assertEqual(len([i for i in g_items if i["kind"] == "chat" and i.get("archiveSubtype") == "chat_pack"]), 1)
 
     def test_html_bundle_archive_subtype(self):
-        bundles = [i for i in self.all_items() if i.get("archiveSubtype") == "html_bundle"]
+        bundles = [i for i in self.all_items() if i["kind"] == "doc" and i.get("archiveSubtype") == "html_bundle"]
         self.assertEqual(len(bundles), 1)
+        self.assertEqual(bundles[0]["docCategory"], "html")
         self.assertEqual(bundles[0]["title"], "离线页")
         self.assertEqual(bundles[0]["attachmentCount"], 1)  # style.css
         self.assertTrue(bundles[0]["entryPath"].endswith("网页离线包/index.html"))
 
-    def test_folder_archive_mosaic_stats_and_drilldown(self):
+    def test_folders_flattened_no_folder_cards(self):
         res = self.mgr.scan_session(self.sid)
-        folders = [i for i in res["items"] if i.get("archiveSubtype") == "folder"]
-        names = {i["name"] for i in folders}
-        self.assertIn("旅行子文件夹", names)
-        self.assertNotIn("聊天记录", names, "容器目录应透明传递包卡片")
-        f = next(i for i in folders if i["name"] == "旅行子文件夹")
-        self.assertEqual(len(f["covers"]), 4)
-        self.assertEqual(f["fileCount"], 6)
-        self.assertGreater(f["size"], 0)
+        # 普通子目录全部递归平铺，不生成任何 folder 档案夹卡片
+        self.assertFalse(any(i.get("archiveSubtype") == "folder" for i in res["items"]))
+        # 深层嵌套目录里的文件直接可见
+        self.assertTrue(any(i["name"] == "说明.txt" for i in res["items"]))
+        # 平铺后子目录内 pic_01..05 自动聚合为 album 内容卡（以文件前缀命名）
+        self.assertTrue(any(i["kind"] == "album" and i["count"] == 5 and i["title"] == "pic" for i in res["items"]))
+        # counts 含 photo 与 chat
+        self.assertEqual(res["counts"]["photo"], res["counts"]["image"] + res["counts"]["album"])
+        self.assertEqual(res["counts"]["chat"], 1)
 
-        drill = self.mgr.scan_session(self.sid, subpath=f["path"])
-        self.assertEqual(drill["subpath"], f["path"])
-        self.assertEqual(drill["breadcrumbs"][-1]["path"], f["path"])
-        self.assertEqual(len(drill["breadcrumbs"]), 3)
-        self.assertTrue(any(i["kind"] == "album" and i["count"] == 5 for i in drill["items"]))
-        deep_card = next(i for i in drill["items"] if i.get("archiveSubtype") == "folder" and i["name"] == "深层")
-        drill2 = self.mgr.scan_session(self.sid, subpath=deep_card["path"])
-        self.assertTrue(any(i["name"] == "说明.txt" for i in drill2["items"]))
-        self.assertEqual(len(drill2["breadcrumbs"]), 4)
+    def test_douyin_timestamps_and_album_live_flatten(self):
+        import datetime as _dt
+        droot = os.path.join(self.tmp.name, "douyin_creator")
+        os.makedirs(droot, exist_ok=True)
+        # 标准视频命名（2026-10-01 12.00.00）
+        write_bytes(droot, "视频作品/2026-10-01 12.00.00-视频-旧视频.mp4", b"old-vid")
+        # 标准平铺图集（2026-12-20 18.30.00）
+        write_bytes(droot, "图文作品/2026-12-20 18.30.00-图集-新图集_1.jpg", PNG_1PX)
+        write_bytes(droot, "图文作品/2026-12-20 18.30.00-图集-新图集_2.jpg", PNG_1PX + b"2")
+        # Snowflake aweme_id 作品子目录实况（2026-11-10 08.00.00 左右）
+        ts_mid = int(_dt.datetime(2026, 11, 10, 8, 0, 0).timestamp())
+        aweme_id = str(ts_mid << 32)
+        write_bytes(droot, f"图文作品/{aweme_id} 实况作品/1.jpg", PNG_1PX)
+        write_bytes(droot, f"图文作品/{aweme_id} 实况作品/1.mp4", b"live-mp4")
+        # 内部 data 目录应被忽略
+        write_bytes(droot, "data/internal.db", b"ignore-me")
+
+        mgr = mg.GalleryManager(cache_dir=self.cache_tmp.name)
+        sid = mgr.register_roots([droot], profile="douyin")
+        res = mgr.scan_session(sid)
+        items = res["items"]
+        self.assertFalse(any("internal.db" in i["name"] for i in items))
+        self.assertFalse(any(i.get("archiveSubtype") == "folder" for i in items))
+        self.assertEqual(len(items), 3)
+        # 默认严格按上传时间戳倒序：新图集(12-20) -> 实况作品(11-10) -> 旧视频(10-01)
+        self.assertEqual(items[0]["kind"], "album")
+        self.assertEqual(items[0]["count"], 2)
+        self.assertEqual(items[1]["kind"], "live")
+        self.assertEqual(items[1].get("awemeId"), aweme_id)
+        self.assertEqual(items[2]["kind"], "video")
+        self.assertGreater(items[0]["mtime"], items[1]["mtime"])
+        self.assertGreater(items[1]["mtime"], items[2]["mtime"])
+
+    def test_wx_date_timestamp_sorting(self):
+        wroot = os.path.join(self.tmp.name, "wx_dates")
+        os.makedirs(wroot, exist_ok=True)
+        write_bytes(wroot, "发送人A/001_2025-03-01_video.mp4", b"v1")
+        write_bytes(wroot, "发送人A/002_2026-12-05_image.jpg", PNG_1PX)
+        mgr = mg.GalleryManager(cache_dir=self.cache_tmp.name)
+        sid = mgr.register_roots([wroot], profile="wechat")
+        items = mgr.scan_session(sid)["items"]
+        self.assertEqual(len(items), 2)
+        self.assertIn("2026-12-05", items[0]["name"])
+        self.assertIn("2025-03-01", items[1]["name"])
+        self.assertGreater(items[0]["mtime"], items[1]["mtime"])
 
     def test_wechat_auto_profile_report_and_thumb_badge(self):
         res = self.mgr.scan_session(self.sid)
@@ -256,6 +294,10 @@ class ScanClassificationTests(GalleryBaseTest):
         res = self.mgr.scan_session(sid)
         self.assertEqual(len(res["groups"]), 2)
         self.assertTrue(res["groups"][0]["id"].startswith("@"))
+        # 默认「全部」视图必须合并全部根目录内容
+        group_ids = {i["group"] for i in res["items"]}
+        self.assertIn("@0", group_ids)
+        self.assertIn("@1", group_ids)
         # 显式 @1/ 前缀解析第二根目录内文件
         abs_b = self.mgr.resolve_path(sid, "@1/作品_1.png")
         self.assertTrue(abs_b.startswith(os.path.realpath(root_b)))
@@ -304,6 +346,7 @@ class SandboxAndOperationTests(GalleryBaseTest):
             r = subprocess.run(
                 ["cmd", "/c", "mklink", "/J", link_p, outside_dir],
                 capture_output=True, text=True,
+                encoding="mbcs", errors="replace",
                 creationflags=getattr(mg, "CREATE_NO_WINDOW", 0),
             )
             if r.returncode != 0:
@@ -603,6 +646,9 @@ class StaticAndWindowTests(unittest.TestCase):
         self.assertNotIn("<link", text.lower())
         self.assertNotRegex(text, r"\drem\b")
         self.assertIn("tabular-nums", text)
+        self.assertNotIn("档案夹", text)
+        self.assertIn("图文", text)
+        self.assertIn("聊天记录", text)
         self.assertIn("#050507", text)
         self.assertIn("#F2F2F7", text)
         self.assertIn("/api/gallery/raw/", text)

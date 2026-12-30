@@ -369,7 +369,7 @@
   });
   $("btn-open").addEventListener("click", async () => {
     const res = await api("/api/open-folder", { mode: "gallery" });
-    if (res && !res.ok) showModal("无法打开画廊", res.error || "打开失败");
+    if (res && !res.ok) showModal("无法浏览文件", res.error || "打开失败");
   });
   $("btn-open").addEventListener("contextmenu", (ev) => {
     ev.preventDefault();
