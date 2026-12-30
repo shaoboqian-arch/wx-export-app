@@ -4,10 +4,13 @@
 全部使用合成 XML 与 tempfile 临时目录，不读真实微信数据与密钥，不弹窗、不联网。
 """
 import csv
+import datetime as dt
+import json
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
@@ -20,6 +23,7 @@ import engine  # noqa: E402
 import export_list as el  # noqa: E402
 import report_html as rh  # noqa: E402
 import report_md as rm  # noqa: E402
+import sender_archive as sa  # noqa: E402
 import type_registry as tr  # noqa: E402
 
 
@@ -776,6 +780,390 @@ class EngineLogicTests(unittest.TestCase):
         self.assertFalse(r2["ok"])
         self.assertIn("ValueError: 未知错误", r2["error"])
         self.assertIn("trace", r2)
+
+
+class EngineBoundaryTests(unittest.TestCase):
+    """engine 薄门面离线边界补盲：全部 mock/临时目录，不触真实微信目录、密钥与数据库。"""
+
+    def test_date_leap_year_and_strict_format(self):
+        self.assertEqual(engine._date("2024-02-29", "起始日期"), dt.date(2024, 2, 29))
+        for bad in ("2026-02-29", "2026/01/01", " 2026-01-01", "", None, 20260101):
+            with self.subTest(bad=bad):
+                with self.assertRaises(engine.EngineError):
+                    engine._date(bad, "结束日期")
+
+    def test_range_year_rollover_and_same_day_inclusive(self):
+        a, b, query_to = engine._range("2026-12-31", "2026-12-31")
+        self.assertEqual((a, b), (dt.date(2026, 12, 31), dt.date(2026, 12, 31)))
+        self.assertEqual(query_to, "2027-01-01")
+        a2, b2, q2 = engine._range("2024-02-28", "2024-03-01")
+        self.assertEqual(q2, "2024-03-02")
+        self.assertEqual((a2 - b2).days, -2)
+
+    def test_date_error_message_and_subclass_contract(self):
+        with self.assertRaises(engine.EngineError) as cm:
+            engine._date("2026-02-30", "起始日期")
+        self.assertIn("起始日期", str(cm.exception))
+        self.assertIn("2026-02-30", str(cm.exception))
+        self.assertTrue(issubclass(engine.EngineError, Exception))
+
+        class SubEngineError(engine.EngineError):
+            pass
+
+        r = engine.safe_call(lambda: (_ for _ in ()).throw(SubEngineError("子类错误")))
+        self.assertEqual(r, {"ok": False, "error": "子类错误"})
+
+    def test_kinds_iterables_empty_and_dedup(self):
+        self.assertEqual(engine._kinds(("image", "image", "video")), {"image", "video"})
+        self.assertEqual(engine._kinds({"video"}), {"video"})
+        self.assertEqual(engine._kinds("image,,link, "), {"image", "link"})
+        # 空元组/空列表属于 falsy，按既有口径回落默认 kinds
+        self.assertEqual(engine._kinds(()), set(engine.DEFAULT_KINDS))
+        self.assertEqual(engine._kinds([]), set(engine.DEFAULT_KINDS))
+
+    def test_pack_title_boundary_variants(self):
+        self.assertEqual(engine._pack_title({"title": "周末徒步群"}, "李四"), "周末徒步群")
+        self.assertEqual(engine._pack_title({"title": "\u3164\u3164的聊天记录", "items": [1]}, "王五"),
+                         '"王五"的聊天记录')
+        self.assertEqual(engine._pack_title({"title": None, "items": None}, sa.UNKNOWN),
+                         "聊天记录（0 条）")
+        self.assertEqual(engine._pack_title({"title": "", "items": [1, 2, 3]}, "\u3164"),
+                         "聊天记录（3 条）")
+        self.assertIs(engine.sa, sa)
+
+    def test_iso_separators_half_day_and_fallback(self):
+        self.assertEqual(engine._iso("2015/3/4 下午12:05", "FB"), "2015-03-04 12:05")
+        self.assertEqual(engine._iso("2015-03-04 下午 3:04", "FB"), "2015-03-04 15:04")
+        self.assertEqual(engine._iso("2015.3.4 中午11:00", "FB"), "2015-03-04 11:00")
+        self.assertEqual(engine._iso("2015-03-04T15:06", "FB"), "FB")
+        self.assertEqual(engine._iso(None, "FB"), "FB")
+        self.assertEqual(engine._iso(None), "")
+
+    def test_self_of_multiline_and_empty(self):
+        self.assertEqual(engine._self_of("<msg><tousr>\n  self_id_1 \n</tousr></msg>"), "self_id_1")
+        self.assertEqual(engine._self_of("<tousr></tousr>"), "")
+        self.assertEqual(engine._self_of(""), "")
+
+    def test_find_pack_html_guard_and_found_layout(self):
+        self.assertEqual(engine._find_pack_html(None, 1), ("", ""))
+        self.assertEqual(engine._find_pack_html("", 1), ("", ""))
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(engine._find_pack_html(td, "not-an-int"), ("", ""))
+            pack_dir = os.path.join(td, "张三", engine.CHAT_DIR, "000042_2026-01-01")
+            os.makedirs(pack_dir)
+            html_path = os.path.join(pack_dir, "index.html")
+            with open(html_path, "w", encoding="utf-8") as f:
+                f.write("<html></html>")
+            self.assertEqual(engine._find_pack_html(td, 42), ("张三", html_path))
+
+    def test_unique_batch_collides_with_regular_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            fpath = os.path.join(td, "b")
+            with open(fpath, "w", encoding="utf-8") as f:
+                f.write("x")
+            self.assertTrue(engine._unique_batch(td, "b").endswith("b-1"))
+            os.makedirs(os.path.join(td, "b-1"))
+            self.assertTrue(engine._unique_batch(td, "b").endswith("b-2"))
+
+    def test_rel_abs_in_batch_none_blank_and_parent_traversal(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(engine._rel_in_batch(td, None), "")
+            self.assertEqual(engine._rel_in_batch(td, "   "), "")
+            outside = os.path.normpath(os.path.join(td, "..", "outside.bin"))
+            self.assertEqual(engine._rel_in_batch(td, outside), outside)
+            self.assertEqual(engine._abs_in_batch(td, None), "")
+            self.assertEqual(engine._abs_in_batch(td, "sub/../a.jpg"),
+                             os.path.normpath(os.path.join(os.path.abspath(td), "a.jpg")))
+
+    def test_write_retry_state_kinds_order_and_optional_tables(self):
+        with tempfile.TemporaryDirectory() as td:
+            p1 = engine.write_retry_state(
+                td, frm="2026-01-01", to="2026-01-02",
+                kinds=("video", "image"), include_text_links=False,
+                pending_lids=[None, "bad", "9", 3.5],
+            )
+            self.assertEqual(os.path.basename(p1), engine.RETRY_STATE)
+            st = engine.read_retry_state(td)
+            self.assertEqual(st["kinds"], ["image", "video"])
+            self.assertEqual(st["pending_lids"], [9, 3])  # int(3.5)=3，与既有 int 转换一致
+            self.assertFalse(st["include_text_links"])
+            self.assertNotIn("rows", st)
+            self.assertNotIn("manifest", st)
+
+            engine.write_retry_state(
+                td, frm="2026-01-01", to="2026-01-02",
+                kinds="video,image", include_text_links=True, pending_lids=[],
+            )
+            self.assertEqual(engine.read_retry_state(td)["kinds"], ["video", "image"])
+
+    def test_read_state_table_skips_non_dict_and_stringifies(self):
+        with tempfile.TemporaryDirectory() as td:
+            engine._unhide_file(os.path.join(td, engine.RETRY_STATE))
+            with open(os.path.join(td, engine.RETRY_STATE), "w", encoding="utf-8") as f:
+                json.dump({"rows": ["not-dict", {"序号": 2, "输出路径": "甲/b.jpg", "体积": None}]}, f)
+            rows = engine._read_state_table(td, "rows")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["序号"], "2")
+            self.assertEqual(rows[0]["体积"], "")
+            self.assertTrue(os.path.isabs(rows[0]["输出路径"]))
+
+    def test_legacy_csv_fallback_for_rows_and_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            rpath = os.path.join(td, "_导出报告.csv")
+            with open(rpath, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=sa.REPORT_HEADERS)
+                w.writeheader()
+                w.writerow({"序号": "5", "类型": "image", "状态": "完整", "local_id": "55"})
+            # _补导状态.json 存在但没有 rows 键时，仍回退读旧 CSV
+            engine.write_retry_state(td, frm="2026-01-01", to="2026-01-02",
+                                     kinds="image", include_text_links=False, pending_lids=[])
+            rows = engine.read_batch_rows(td)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["local_id"], "55")
+
+            mpath = os.path.join(td, "_导出清单.csv")
+            with open(mpath, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=el.MANIFEST_HEADERS)
+                w.writeheader()
+                w.writerow({"序号": "1", "类型": "文本", "状态": "已写入清单"})
+            mrows = engine.read_batch_manifest(td)
+            self.assertEqual(len(mrows), 1)
+            self.assertEqual(mrows[0]["类型"], "文本")
+
+    def test_pending_lids_edge_filtering(self):
+        # _pending_lids 只按「完整 / 非 image·video / 所属收藏非空 / local_id 空或非整数」过滤，
+        # 「仅元数据」image 行在该函数内未被排除（与 _items_from_report 失败口径不同，如实断言）。
+        rows = [
+            {"状态": "仅元数据", "类型": "image", "local_id": "10", "所属收藏": ""},
+            {"状态": "头部缺失", "类型": "video", "local_id": "11", "所属收藏": None},
+            {"状态": "未定位本体", "类型": "voice", "local_id": "12", "所属收藏": ""},
+            {"状态": "未定位本体", "类型": "link", "local_id": "14", "所属收藏": ""},
+            {"状态": "未定位本体", "类型": "image", "local_id": "13", "所属收藏": " 88 "},
+            {"状态": "未定位本体", "类型": "image", "local_id": None, "所属收藏": ""},
+        ]
+        self.assertEqual(engine._pending_lids(rows), [10, 11])
+
+    def test_items_from_report_group_and_existing_fallback(self):
+        rows = [
+            {"序号": "bad", "类型": "file", "状态": "未定位本体", "输出路径": "",
+             "描述": "长" * 80, "local_id": "0"},
+        ]
+        items, failed, by_kind = engine._items_from_report(
+            rows, existing_items=[{"i": 0, "name": "keep.bin", "when": "2026-01-01"}])
+        self.assertEqual(items[0]["i"], 0)
+        self.assertEqual(items[0]["group"], "other")
+        self.assertEqual(items[0]["name"], "keep.bin")
+        self.assertEqual(len(items[0]["desc"]), 60)
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(by_kind["other"]["failed"], 1)
+
+    def test_safe_call_passes_kwargs_and_captures_trace(self):
+        self.assertEqual(engine.safe_call(lambda x, *, y=0: x + y, 3, y=4), 7)
+        r = engine.safe_call(lambda: 1 / 0)
+        self.assertFalse(r["ok"])
+        self.assertIn("ZeroDivisionError", r["error"])
+        self.assertIn("Traceback", r["trace"])
+
+    def test_facade_helper_and_constant_monkeypatch_pierce(self):
+        from engine_pkg import base as engine_base
+        self.assertIs(engine_base._facade(), engine)
+        with mock.patch.object(engine, "DEFAULT_KINDS", ("image",)):
+            self.assertEqual(engine._kinds(None), {"image"})
+        rows = [{"序号": "1", "类型": "image", "状态": "本地仅缩略图", "输出路径": "a.jpg"}]
+        with mock.patch.object(engine, "REASONS", {"本地仅缩略图": "补丁原因"}):
+            items, failed, _ = engine._items_from_report(rows)
+            self.assertEqual(items[0]["reason"], "补丁原因")
+            self.assertEqual(failed[0]["reason"], "补丁原因")
+
+    def test_monkeypatch_retry_state_filename_pierces_write_and_read(self):
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch("engine.RETRY_STATE", "_自定义补导状态.json"):
+            p = engine.write_retry_state(
+                td, frm="2026-03-01", to="2026-03-02", kinds="image",
+                include_text_links=False, pending_lids=[8])
+            self.assertTrue(p.endswith("_自定义补导状态.json"))
+            self.assertTrue(os.path.isfile(os.path.join(td, "_自定义补导状态.json")))
+            self.assertEqual(engine.read_retry_state(td)["pending_lids"], [8])
+
+    def test_monkeypatch_module_dependency_sa_pierces_write_retry_state(self):
+        fake_sa = mock.MagicMock()
+        fake_sa.REPORT_HEADERS = ["序号", "输出路径", "状态"]
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch.object(engine, "sa", fake_sa):
+            p = engine.write_retry_state(
+                td, frm="2026-01-01", to="2026-01-01", kinds="image",
+                include_text_links=False, pending_lids=[],
+                rows=[{"序号": 1, "输出路径": "x/a.jpg", "状态": "完整", "多余列": "忽略"}],
+            )
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+        self.assertEqual(set(data["rows"][0]), {"序号", "输出路径", "状态"})
+
+    def test_monkeypatch_range_and_setup_pierce_into_preflight(self):
+        fake_fe = mock.MagicMock()
+        fake_fe.query.return_value = [
+            {"kind": "image", "when": "2026-01-01 08:00:00", "fromusr": "u1"},
+            {"kind": "video", "when": "2026-01-02 09:00:00", "fromusr": "u1"},
+            {"kind": "image", "when": "2026-01-01 10:00:00", "fromusr": "u2"},
+        ]
+        fake_fe.R = os.path.join("virtual", "acct")
+        with mock.patch("engine._range", return_value=(dt.date(2026, 1, 1), dt.date(2026, 1, 2), "2026-01-03")) as m_r, \
+                mock.patch("engine._setup", return_value=fake_fe) as m_s, \
+                mock.patch("engine._query_text_links", return_value=([{"a": 1}], [{"b": 2}, {"b": 3}])) as m_tl, \
+                mock.patch("engine._census_types", return_value={"语音": 2}) as m_c:
+            out_media = engine.preflight("2026-01-01", "2026-01-02", kinds="image")
+            self.assertTrue(m_r.called and m_s.called)
+            self.assertFalse(out_media["include_text_links"])
+            self.assertEqual(out_media["total"], 3)  # fe.query 由 fake 返回全部行，preflight 按返回行统计
+            self.assertEqual(out_media["kinds"], ["image"])
+
+            out_default = engine.preflight("2026-01-01", "2026-01-02", kinds=None)
+            self.assertTrue(out_default["include_text_links"])
+            self.assertEqual(out_default["text_count"], 1)
+            self.assertEqual(out_default["link_count"], 2)
+            self.assertEqual(out_default["census"], {"语音": 2})
+            self.assertTrue(m_tl.called and m_c.called)
+
+    def test_preflight_aux_query_failure_degrades_to_none(self):
+        fake_fe = mock.MagicMock()
+        fake_fe.query.return_value = []
+        fake_fe.R = "virtual"
+        with mock.patch("engine._setup", return_value=fake_fe), \
+                mock.patch("engine._query_text_links", side_effect=RuntimeError("locked")), \
+                mock.patch("engine._census_types", side_effect=RuntimeError("locked")):
+            out = engine.preflight("2026-01-01", "2026-01-01", kinds=None)
+        self.assertTrue(out["ok"])
+        self.assertIsNone(out["text_count"])
+        self.assertIsNone(out["link_count"])
+        self.assertIsNone(out["census"])
+
+    def test_status_all_offline_branches_via_facade_patches(self):
+        with tempfile.TemporaryDirectory() as td:
+            fav_db = os.path.join(td, "db_storage", "favorite", "favorite.db")
+            fav_base = os.path.join(td, "business", "favorite")
+            os.makedirs(os.path.dirname(fav_db))
+            os.makedirs(fav_base)
+            with open(fav_db, "wb") as f:
+                f.write(b"synthetic")
+            keys_ok = {"db_keys": True, "image_key": True, "config_dir": os.path.join(td, "cfg")}
+            with mock.patch("engine._keys_state", return_value=keys_ok), \
+                    mock.patch("engine._load", return_value=(object(), object())), \
+                    mock.patch("engine._resolve_root", return_value=td):
+                st = engine.status()
+                self.assertTrue(st["ready"])
+                self.assertEqual(st["message"], "就绪")
+                self.assertTrue(st["favorite_db"] and st["favorite_base"])
+
+            keys_no_img = dict(keys_ok, image_key=False)
+            with mock.patch("engine._keys_state", return_value=keys_no_img), \
+                    mock.patch("engine._load", return_value=(object(), object())), \
+                    mock.patch("engine._resolve_root", return_value=td):
+                st2 = engine.status()
+                self.assertFalse(st2["ready"])
+                self.assertIn("图片密钥 image_aes_key", st2["message"])
+
+            with mock.patch("engine._keys_state", return_value=keys_ok), \
+                    mock.patch("engine._load", side_effect=RuntimeError("core missing")), \
+                    mock.patch("engine._resolve_root", side_effect=AssertionError("不应走到")):
+                st3 = engine.status()
+                self.assertFalse(st3["ready"])
+                self.assertIn("账号目录未就绪", st3["message"])
+
+    def test_export_dest_validation_never_touches_setup(self):
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch("engine._setup") as m_setup:
+            file_dest = os.path.join(td, "not_a_dir.txt")
+            with open(file_dest, "w", encoding="utf-8") as f:
+                f.write("x")
+            with self.assertRaises(engine.EngineError) as cm1:
+                engine.export("2026-01-01", "2026-01-02", "")
+            self.assertIn("请先选择目标文件夹", str(cm1.exception))
+            with self.assertRaises(engine.EngineError) as cm2:
+                engine.export("2026-01-01", "2026-01-02", file_dest)
+            self.assertIn("目标路径不是文件夹", str(cm2.exception))
+            m_setup.assert_not_called()
+
+    def test_retry_missing_offline_guards_never_touch_setup(self):
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch("engine._setup") as m_setup:
+            with self.assertRaises(engine.EngineError):
+                engine.retry_missing("   ")
+            with self.assertRaises(engine.EngineError):
+                engine.retry_missing(os.path.join(td, "no_such_batch"))
+            with self.assertRaises(engine.EngineError) as cm:
+                engine.retry_missing(td)
+            self.assertIn("找不到补导状态", str(cm.exception))
+
+            engine.write_retry_state(td, frm="2026-01-01", to="2026-01-02",
+                                     kinds="image", include_text_links=False, pending_lids=[1])
+            with self.assertRaises(engine.EngineError) as cm2:
+                engine.retry_missing(td)
+            self.assertIn("批次里没有导出记录", str(cm2.exception))
+            m_setup.assert_not_called()
+
+    def test_env_init_offline_validation_and_manual_hex_key(self):
+        fake_wx = mock.MagicMock()
+        fake_wx.CONFIG = "virtual_config.json"
+        fake_wx.read_json.return_value = {"db_dir": "keep"}
+        fake_wx.candidate_roots.return_value = []
+        fake_wx.image_samples.return_value = []
+        with mock.patch("engine._wxkeys", return_value=fake_wx):
+            with tempfile.TemporaryDirectory() as td:
+                r_bad_dir = engine.set_account_root(td)  # 无 db_storage 子目录
+                self.assertFalse(r_bad_dir["ok"])
+                self.assertIn("db_storage", r_bad_dir["error"])
+            bad_key = engine.set_image_key_manual("not-a-key")
+            self.assertFalse(bad_key["ok"])
+            self.assertIn("16 个可见字符", bad_key["error"])
+            visible16_hex = bytes(range(33, 49)).hex()  # 16 个可见 ASCII 字符的 32 位 hex
+            ok = engine.set_image_key_manual(visible16_hex)
+        self.assertEqual(ok, {"ok": True, "message": "已写入图片密钥"})
+        saved_arg = fake_wx.save_image_key.call_args[0][0]
+        self.assertEqual(saved_arg, bytes(range(33, 49)).decode("latin-1"))
+        fake_wx.save_image_key.assert_called_once()
+
+    def test_db_query_helpers_always_close_fake_connection(self):
+        class FakeConn:
+            def __init__(self, rows=(), fail=False):
+                self._rows = list(rows)
+                self._fail = fail
+                self.closed = False
+
+            def execute(self, *_a, **_kw):
+                if self._fail:
+                    raise RuntimeError("sql error")
+                return self
+
+            def cursor(self):
+                return self
+
+            def fetchall(self):
+                return list(self._rows)
+
+            def close(self):
+                self.closed = True
+
+        fe = mock.MagicMock()
+        fe.ts.side_effect = lambda s: 1700000000
+        c1 = FakeConn(fail=True)
+        fe.open_fav_db.return_value = c1
+        with self.assertRaises(RuntimeError):
+            engine._chat_rows(fe, "2026-01-01", "2026-01-02")
+        self.assertTrue(c1.closed, "_chat_rows 异常路径也必须关闭连接")
+
+        c2 = FakeConn(rows=[(1, 1, 1700000000, "<desc>正文</desc>", "u1"),
+                            (2, 5, 1700000000, "<pagetitle>标题</pagetitle>", "u2")])
+        fe.open_fav_db.return_value = c2
+        texts, links = engine._query_text_links(fe, "2026-01-01", "2026-01-02")
+        self.assertTrue(c2.closed)
+        self.assertEqual(texts[0]["body"], "正文")
+        self.assertEqual(links[0]["title"], "标题")
+
+        c3 = FakeConn(rows=[(1, 4), (5, 2)])
+        fe.open_fav_db.return_value = c3
+        census = engine._census_types(fe, "2026-01-01", "2026-01-02")
+        self.assertTrue(c3.closed)
+        self.assertIsInstance(census, dict)
 
 
 if __name__ == "__main__":

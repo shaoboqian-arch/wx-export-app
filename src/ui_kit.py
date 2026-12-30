@@ -742,6 +742,7 @@ class CapsuleButton(tk.Canvas):
         self._lift_to = 0.0
         self._press_to = 0.0
         self._anim_id = None
+        self._bounce_id = None
         self._anim_t0 = 0.0
         self._anim_dur = self._HOVER_MS / 1000.0
         self.bind("<Enter>", self._on_enter)
@@ -756,6 +757,7 @@ class CapsuleButton(tk.Canvas):
         self.bind("<KeyRelease-Return>", self._on_key_release)
         self.bind("<Configure>", lambda _e: self._draw())
         self.bind("<Destroy>", self._cancel_anim, add="+")
+        self.bind("<Destroy>", self._cancel_bounce, add="+")
         self._draw()
 
     def configure(self, **kw):
@@ -794,6 +796,14 @@ class CapsuleButton(tk.Canvas):
             except (tk.TclError, ValueError):
                 pass
             self._anim_id = None
+
+    def _cancel_bounce(self, _e=None):
+        if self._bounce_id is not None:
+            try:
+                self.after_cancel(self._bounce_id)
+            except (tk.TclError, ValueError):
+                pass
+            self._bounce_id = None
 
     def _retarget(self, duration_ms):
         self._lift_from, self._press_from = self._lift, self._press
@@ -935,15 +945,23 @@ class CapsuleButton(tk.Canvas):
         self._lift_to = 0.0
         self._retarget(self._PRESS_MS)
 
+        self._cancel_bounce()
+
         def _bounce():
-            self._press_to = 0.0
-            self._lift_to = 1.0 if self._hover else 0.0
-            self._retarget(self._PRESS_MS)
+            self._bounce_id = None
+            try:
+                if not self.winfo_exists():
+                    return
+                self._press_to = 0.0
+                self._lift_to = 1.0 if self._hover else 0.0
+                self._retarget(self._PRESS_MS)
+            except tk.TclError:
+                pass
 
         try:
-            self.after(self._PRESS_MS, _bounce)
+            self._bounce_id = self.after(self._PRESS_MS, _bounce)
         except tk.TclError:
-            pass
+            self._bounce_id = None
         if self._command:
             self._command()
         return "break"

@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """海岛控件冒烟测试。会创建短暂的 Tk 窗口，不读密钥、不导出。"""
+import contextlib
+import io
 import os
 import sys
+import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
@@ -123,6 +127,56 @@ class UiKitTests(unittest.TestCase):
         self.assertIn("ew", "".join(b.grid_info()["sticky"]))
         self.assertGreaterEqual(a.winfo_reqwidth(), 150)
         self.assertLessEqual(abs(a.winfo_reqwidth() - b.winfo_reqwidth()), 4)
+
+
+    def test_key_bounce_cancelled_on_immediate_destroy_no_tcl_stderr(self):
+        """回归：_on_key 调度 _bounce 后控件立刻销毁，after id 取消且无 Tcl/Python 回调报错。"""
+        callback_errors = []
+        py_stderr = io.StringIO()
+        hits = []
+
+        def after_ids():
+            raw = self.root.tk.call("after", "info")
+            return set(self.root.tk.splitlist(raw)) if raw else set()
+
+        def pump_for(seconds):
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(0.01)
+            self.root.update_idletasks()
+
+        with mock.patch.object(self.root, "report_callback_exception",
+                               side_effect=lambda *a: callback_errors.append(a)), \
+                contextlib.redirect_stderr(py_stderr):
+            # 场景 1：command 内部立即 destroy（点击与销毁同帧完成）
+            btn1 = None
+
+            def on_click_destroy():
+                hits.append(1)
+                btn1.destroy()
+
+            btn1 = CapsuleButton(self.root, text="即毁", command=on_click_destroy,
+                                 width=84, height=36)
+            btn1._on_key()
+            self.assertEqual(hits, [1])
+            self.assertIsNone(btn1._bounce_id, "Destroy 时必须取消并清空 _bounce after id")
+
+            # 场景 2：_on_key 后直接 destroy，Tcl after info 中该定时器也必须消失
+            btn2 = CapsuleButton(self.root, text="待取消", width=84, height=36)
+            btn2._on_key()
+            bid = btn2._bounce_id
+            self.assertIsNotNone(bid)
+            self.assertIn(bid, after_ids(), "调度后 Tcl after info 应包含该 _bounce 定时器")
+            btn2.destroy()
+            self.assertIsNone(btn2._bounce_id)
+            self.assertNotIn(bid, after_ids(), "销毁后 Tcl after info 不应再残留该 _bounce 定时器")
+
+            pump_for(0.2)
+
+        self.assertEqual(callback_errors, [], f"不应有 Python 回调异常：{callback_errors}")
+        self.assertEqual(py_stderr.getvalue(), "",
+                         f"不应有 Python stderr 输出：{py_stderr.getvalue()!r}")
 
 
 if __name__ == "__main__":
