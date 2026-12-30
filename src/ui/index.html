@@ -84,7 +84,12 @@
         <button id="info-btn" class="info-pill" type="button" hidden title="查看环境提示">ⓘ</button>
         <div class="status-actions">
           <button id="btn-retry" class="pill-btn lg-pill small-pill" type="button" hidden>补导</button>
-          <button id="btn-open" class="pill-btn lg-pill small-pill" type="button" hidden>打开文件夹</button>
+          <button id="btn-open" class="pill-btn lg-pill small-pill" type="button" hidden title="以内置画廊打开最近批次（右键打开原文件夹）">打开画廊</button>
+          <button id="btn-open-folder" class="pill-btn lg-pill small-pill icon-only-pill" type="button" hidden title="在资源管理器中打开原文件夹" aria-label="在资源管理器中打开原文件夹">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/>
+            </svg>
+          </button>
         </div>
       </div>
 

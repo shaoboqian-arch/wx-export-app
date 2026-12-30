@@ -128,6 +128,7 @@ def build_exe():
         "--hidden-import", "unicodedata",
         "--hidden-import", "zstandard",
         "--hidden-import", "web_ui",
+        "--hidden-import", "media_gallery",
         "--add-data", stage_core() + os.pathsep + "core",
         "--add-data", host_bin + os.pathsep + "host",
         "--add-data", ui_dir + os.pathsep + "ui",

@@ -360,6 +360,10 @@ select.field-input option { background: #1c1c1e; color: #fff; }
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+.icon-only-pill {
+  padding: 0 8px;
 }
 
 /* 展开式进度卡片 */

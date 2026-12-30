@@ -480,5 +480,150 @@ class McpServerTests(unittest.TestCase):
         self.assertIn("炸了", resp["result"]["content"][0]["text"])
 
 
+class WebGalleryIntegrationTests(unittest.TestCase):
+    """画廊挂载与双模式 open_folder 的离线增量测试（兼容 bare_controller）。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.batch = os.path.join(self._tmp.name, "批次目录")
+        os.makedirs(os.path.join(self.batch, "发送人甲"), exist_ok=True)
+        with open(os.path.join(self.batch, "发送人甲", "说明.pdf"), "wb") as f:
+            f.write(b"%PDF-1.4 test")
+        self._servers = []
+        self._threads = []
+
+    def tearDown(self):
+        for srv in self._servers:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+        for t in self._threads:
+            t.join(3)
+        self._tmp.cleanup()
+
+    def track_server(self, srv):
+        self._servers.append(srv)
+        return srv
+
+    def _start_web_server(self, ctrl, token="web-tok"):
+        srv, port, tok, _ = web_ui.create_server(controller=ctrl, token=token)
+        self.track_server(srv)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self._threads.append(t)
+        return port, tok
+
+    def http(self, port, method, path, body=None, token=None):
+        headers = {}
+        data = None
+        if body is not None:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+            headers["Content-Length"] = str(len(data))
+        if token is not None:
+            headers["X-Auth-Token"] = token
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request(method, path, body=data, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            return resp.status, dict(resp.getheaders()), raw
+        finally:
+            conn.close()
+
+    def test_bare_controller_gallery_default_explorer_and_fallback(self):
+        ctrl = bare_controller()
+        ctrl.last_batch = self.batch
+        self.assertFalse(hasattr(ctrl, "_gallery_mgr") and ctrl._gallery_mgr is not None)
+
+        with mock.patch.object(web_ui.os, "startfile") as startfile:
+            r = ctrl.open_folder(mode="explorer")
+            self.assertEqual(r, {"ok": True, "mode": "explorer"})
+            startfile.assert_called_once_with(self.batch)
+            startfile.reset_mock()
+
+            with mock.patch.object(web_ui.media_gallery, "open_gallery_window", return_value=True) as win:
+                rg = ctrl.open_folder()
+                self.assertTrue(rg["ok"])
+                self.assertEqual(rg["mode"], "gallery")
+                self.assertIn("/gallery/?", rg["url"])
+                self.assertIn("sid=", rg["url"])
+                self.assertTrue(rg["url"].startswith("http://127.0.0.1:"))
+                win.assert_called_once()
+            startfile.assert_not_called()
+
+            # 拉起窗口失败时优雅回退资源管理器
+            with mock.patch.object(web_ui.media_gallery, "open_gallery_window", return_value=False):
+                rf = ctrl.open_folder("gallery")
+                self.assertEqual(rf["mode"], "explorer-fallback")
+                startfile.assert_called_once_with(self.batch)
+                startfile.reset_mock()
+
+            # 页面资产缺失时同样回退
+            with mock.patch.object(web_ui.media_gallery, "gallery_index_html_path", return_value=""), \
+                    mock.patch.object(web_ui.media_gallery, "open_gallery_window", return_value=True) as win2:
+                rm = ctrl.open_folder()
+                self.assertEqual(rm["mode"], "explorer-fallback")
+                win2.assert_not_called()
+
+        if getattr(ctrl, "_gallery_local_srv", None) is not None:
+            self.track_server(ctrl._gallery_local_srv)
+
+    def test_open_folder_via_create_server_uses_mounted_routes(self):
+        ctrl = bare_controller()
+        ctrl.last_batch = self.batch
+        port, tok = self._start_web_server(ctrl, token="mounted-tok")
+        self.assertEqual(ctrl._gallery_base_url, f"http://127.0.0.1:{port}")
+        with mock.patch.object(web_ui.media_gallery, "open_gallery_window", return_value=True) as win:
+            r = ctrl.open_folder("gallery")
+        self.assertTrue(r["ok"])
+        self.assertIn(f"http://127.0.0.1:{port}/gallery/", r["url"])
+        self.assertIsNone(getattr(ctrl, "_gallery_local_srv", None))
+
+        # 通过 create_server 挂载的路由直接取索引（X-Auth-Token 与 sid 能力均可）
+        code, headers, raw = self.http(port, "GET", "/gallery/", token=None)
+        self.assertEqual(code, 200)
+        self.assertIn("text/html", headers.get("Content-Type", ""))
+        self.assertIn("window.__GALLERY_TOKEN__", raw.decode("utf-8"))
+
+        sid = r["sid"]
+        code2, _, raw2 = self.http(port, "GET", f"/api/gallery/index?sid={sid}&token={tok}", token=None)
+        self.assertEqual(code2, 200)
+        body = json.loads(raw2.decode("utf-8"))
+        self.assertTrue(body["ok"])
+        self.assertTrue(any(i["kind"] == "doc" for i in body["items"]))
+
+        # /api/open-folder 传 mode=explorer 时调用资源管理器
+        with mock.patch.object(web_ui.os, "startfile") as sf:
+            code3, _, raw3 = self.http(port, "POST", "/api/open-folder",
+                                       body={"mode": "explorer"}, token=tok)
+            self.assertEqual(code3, 200)
+            self.assertEqual(json.loads(raw3.decode("utf-8"))["mode"], "explorer")
+            sf.assert_called_once_with(self.batch)
+
+    def test_open_folder_legacy_stub_without_mode_param_still_works(self):
+        ctrl = bare_controller()
+        ctrl.last_batch = self.batch
+        port, tok = self._start_web_server(ctrl, token="legacy-tok")
+
+        class Legacy:
+            last_batch = self.batch
+            def snapshot(self): return {}
+            def open_folder(self): return {"ok": True, "legacy": True}
+
+        # 通过新起一个 Legacy 控制器服务验证 inspect 分支
+        srv2, port2, tok2, _ = web_ui.create_server(controller=Legacy(), token="legacy2")
+        self.track_server(srv2)
+        t2 = threading.Thread(target=srv2.serve_forever, daemon=True)
+        t2.start()
+        self._threads.append(t2)
+        code, _, raw = self.http(port2, "POST", "/api/open-folder", body={}, token=tok2)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(raw.decode("utf-8")), {"ok": True, "legacy": True})
+        self.assertIsNotNone(port)
+
+
 if __name__ == "__main__":
     unittest.main()

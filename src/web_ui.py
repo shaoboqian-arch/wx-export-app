@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """微信收藏导出 · WebView2 液态玻璃界面本地桥接服务（仅绑定 127.0.0.1 随机端口）。"""
 import datetime as dt
+import inspect
 import json
 import mimetypes
 import os
@@ -10,12 +11,15 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 import engine
 import export_list as el
 import mcp_config
+import media_gallery
 from common import APP_NAME, VERSION, data_dir, prefs_path
+
+_GALLERY_BOOT_LOCK = threading.Lock()
 
 GROUPS = (("image", "图片"), ("video", "视频"), ("other", "其他资料"))
 PHASES = (("index", "读取"), ("export", "导出"), ("report", "清单"), ("done", "完成"))
@@ -96,6 +100,10 @@ class WeChatWebController:
         self.env_info = {}
         self.env_message = ""
         self.last_batch = ""
+        self._gallery_mgr = None
+        self._gallery_local_srv = None
+        self._gallery_base_url = ""
+        self._gallery_token = ""
         self.panel_visible = False
         self.hint_visible = False
         self.phase = ""
@@ -333,16 +341,69 @@ class WeChatWebController:
                 if retried and self.failed:
                     self.hint_visible = True
 
-    def open_folder(self):
+    def _ensure_gallery_manager(self):
+        # 兼容 object.__new__ 绕过 __init__ 的控制器实例
+        mgr = getattr(self, "_gallery_mgr", None)
+        if mgr is None:
+            mgr = media_gallery.GalleryManager()
+            self._gallery_mgr = mgr
+        return mgr
+
+    def _gallery_runtime_url(self, sid, mgr):
+        """复用 create_server 已挂载的画廊路由；独立调用时惰性启动 127.0.0.1 临时画廊服务。"""
+        base = getattr(self, "_gallery_base_url", "")
+        tok = getattr(self, "_gallery_token", "") or ""
+        if base:
+            qs = {"sid": sid}
+            if tok:
+                qs["token"] = tok
+            return f"{base}/gallery/?{urlencode(qs)}"
+        with _GALLERY_BOOT_LOCK:
+            base = getattr(self, "_gallery_base_url", "")
+            if not base:
+                srv, port, tok = media_gallery.create_gallery_server(manager=mgr)
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                self._gallery_local_srv = srv
+                self._gallery_base_url = f"http://127.0.0.1:{port}"
+                self._gallery_token = tok
+            qs = {"sid": sid}
+            if tok:
+                qs["token"] = tok
+            return f"{self._gallery_base_url}/gallery/?{urlencode(qs)}"
+
+    def open_folder(self, mode="gallery"):
         with self.lock:
             p = self.last_batch
-        if p and os.path.isdir(p):
+        if not p or not os.path.isdir(p):
+            return {"ok": False, "error": "目录不存在"}
+        mode = str(mode or "gallery").strip().lower()
+
+        def _open_explorer(fallback=False):
+            os.startfile(p)
+            return {"ok": True, "mode": "explorer-fallback" if fallback else "explorer"}
+
+        if mode == "explorer":
             try:
-                os.startfile(p)
-                return {"ok": True}
+                return _open_explorer(False)
             except OSError as e:
                 return {"ok": False, "error": str(e)}
-        return {"ok": False, "error": "目录不存在"}
+
+        # 默认内置画廊模式；找不到资产或窗口拉起失败时优雅回退系统资源管理器
+        if os.path.isfile(media_gallery.gallery_index_html_path()):
+            try:
+                mgr = self._ensure_gallery_manager()
+                title = os.path.basename(os.path.normpath(p)) or p
+                sid = mgr.register_roots([p], title=title, profile="auto")
+                url = self._gallery_runtime_url(sid, mgr)
+                if media_gallery.open_gallery_window(url, title=title):
+                    return {"ok": True, "mode": "gallery", "url": url, "sid": sid}
+            except Exception:
+                pass
+        try:
+            return _open_explorer(True)
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
 
     def settings_status(self):
         cmd, _args = mcp_config.current_command()
@@ -359,9 +420,21 @@ class _Handler(BaseHTTPRequestHandler):
     controller = None
     token = ""
     ui_root = ""
+    gallery_manager = None
 
     def log_message(self, format, *args):
         return
+
+    def _get_gallery_manager(self):
+        mgr = getattr(self, "gallery_manager", None)
+        if mgr is None and self.controller is not None:
+            mgr = getattr(self.controller, "_gallery_mgr", None)
+        if mgr is None:
+            mgr = media_gallery.GalleryManager()
+            if self.controller is not None:
+                self.controller._gallery_mgr = mgr
+        self.gallery_manager = mgr
+        return mgr
 
     def _send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -422,6 +495,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if media_gallery.is_gallery_path(path):
+            media_gallery.dispatch_gallery_get(self, self._get_gallery_manager(), token=self.token)
+            return
         if path.startswith("/api/"):
             if not self._check_token():
                 self._send_json(403, {"ok": False, "error": "unauthorized"})
@@ -436,9 +512,20 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._serve_static(path)
 
+    def do_HEAD(self):
+        parsed = urlparse(self.path)
+        if media_gallery.is_gallery_path(parsed.path):
+            media_gallery.dispatch_gallery_get(self, self._get_gallery_manager(), token=self.token)
+            return
+        self.send_error(404)
+
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if path.startswith("/api/gallery/"):
+            data = self._read_json()
+            media_gallery.dispatch_gallery_post(self, data, self._get_gallery_manager(), token=self.token)
+            return
         if not path.startswith("/api/"):
             self.send_error(404)
             return
@@ -452,7 +539,15 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/retry":
             self._send_json(200, self.controller.start_retry())
         elif path == "/api/open-folder":
-            self._send_json(200, self.controller.open_folder())
+            fn = self.controller.open_folder
+            mode = str(data.get("mode") or "gallery")
+            try:
+                params = inspect.signature(fn).parameters
+                takes_mode = "mode" in params or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+            except (TypeError, ValueError):
+                takes_mode = True
+            self._send_json(200, fn(mode=mode) if takes_mode else fn())
         elif path == "/api/settings/write-mcp":
             self._send_json(200, engine.safe_call(mcp_config.merge_into))
         elif path == "/api/settings/test-mcp":
@@ -483,14 +578,24 @@ def create_server(controller=None, token=None):
     ctrl = controller or WeChatWebController()
     tok = token or secrets.token_urlsafe(24)
     ui_dir_path = _ui_dir()
+    mgr = getattr(ctrl, "_gallery_mgr", None)
+    if mgr is None:
+        mgr = media_gallery.GalleryManager()
+        ctrl._gallery_mgr = mgr
 
     class BoundHandler(_Handler):
         controller = ctrl
         token = tok
         ui_root = ui_dir_path
+        gallery_manager = mgr
 
     srv = ThreadingHTTPServer(("127.0.0.1", 0), BoundHandler)
     port = srv.server_address[1]
+    try:
+        ctrl._gallery_base_url = f"http://127.0.0.1:{port}"
+        ctrl._gallery_token = tok
+    except Exception:
+        pass
     return srv, port, tok, ctrl
 
 

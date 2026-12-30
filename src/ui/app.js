@@ -126,6 +126,7 @@
     $("info-btn").hidden = !d.env_message;
     $("btn-retry").hidden = !(d.hint_visible && d.has_folder && !d.busy);
     $("btn-open").hidden = !d.has_folder;
+    $("btn-open-folder").hidden = !d.has_folder;
 
     $("panel").hidden = !d.panel_visible;
     if (d.panel_visible) {
@@ -366,7 +367,18 @@
     if (!res.ok) showModal("无法补导", res.error || "补导失败");
     else pollOnce();
   });
-  $("btn-open").addEventListener("click", () => api("/api/open-folder", {}));
+  $("btn-open").addEventListener("click", async () => {
+    const res = await api("/api/open-folder", { mode: "gallery" });
+    if (res && !res.ok) showModal("无法打开画廊", res.error || "打开失败");
+  });
+  $("btn-open").addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    api("/api/open-folder", { mode: "explorer" });
+  });
+  $("btn-open-folder").addEventListener("click", async () => {
+    const res = await api("/api/open-folder", { mode: "explorer" });
+    if (res && !res.ok) showModal("无法打开文件夹", res.error || "打开失败");
+  });
   $("state-btn").addEventListener("click", () => {
     if (state.data && state.data.full_state) showModal("状态详情", state.data.full_state);
   });
