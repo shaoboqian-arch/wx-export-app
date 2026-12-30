@@ -6,7 +6,7 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.5-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.6-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
 ![GUI](https://img.shields.io/badge/GUI-WebView2%20%2B%20Tkinter-794f27.svg)
@@ -20,6 +20,14 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.6 本版变更
+
+内置「浏览文件」通用画廊引擎，并完成核心薄门面拆分与定时器泄漏修复：
+
+- **内置「浏览文件」通用多媒体与文档画廊**：导出完成后点「浏览文件」即可在同一窗口内浏览图片、图文、实况、视频、音频、文档（PDF/Markdown/CSV/HTML 内嵌预览）与 `type=14` 聊天记录包（气泡流原生渲染），右键保留打开原文件夹入口；支持系统默认程序打开、资源管理器定位与安全移入回收站
+- **打开即平铺 + 图文悬停划片切图**：移除多层文件夹卡片，自动解析微信导出日期与内容时间戳并默认倒序平铺；多图图文支持悬停划片快速切图（含分段指示条与缩略图预热），单帧实况与视频悬停带防抖动态预览
+- **核心重构与稳定性修复**：`src/engine.py` 拆分为薄门面 + `engine_pkg/` 7 功能子模块，修复 `CapsuleButton._bounce` 销毁定时器泄漏；全量离线单测扩至 **187/187 PASS**（0 `ResourceWarning`）
 
 ## V0.5.5 本版变更
 
@@ -36,14 +44,7 @@
 - **键盘焦点收敛与清理**：统一 `:focus-visible` 轮廓（鼠标点击不留焦点环），并新增 `hideSurface()` 在关闭弹窗、日历或切页时清理残留焦点
 - **圆角尺度对齐**：`.brand-icon` `7px → 8px`、`.fail-item` `9px → 10px`，同步标题栏初始版本角标
 
-## V0.5.3 本版变更
-
-界面外壳升级为 **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：
-
-- **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：采用 WinForms + WebView2 透明宿主直连 DWM Acrylic 亚克力材质与圆角窗口，对齐炭灰玻璃三层材质规范（`design-tokens.css`、`Asta Sans` 字体与 `tabular-nums` 等宽数字）
-- **无感兜底与核心零侵入**：缺少 WebView2 Runtime 或设置 `USE_TK_UI=1` 时自动回退 Tkinter 暗色界面；导出、补导、`--cli`、`--mcp` 引擎完全沿用既有真源
-
-> 更早版本变更（V0.4.5–V0.5.2）已收拢至 [CHANGELOG.md](CHANGELOG.md)。
+> 更早版本变更（V0.4.5–V0.5.3）已收拢至 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 主要功能
 
@@ -96,7 +97,7 @@
 
 ## 下载安装
 
-当前版本是 **V0.5.5**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.6**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|

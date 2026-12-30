@@ -2,6 +2,13 @@
 
 > 最近 3 个版本的变更说明见 [README.md](README.md)。
 
+## V0.5.3 本版变更
+
+界面外壳升级为 **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：
+
+- **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：采用 WinForms + WebView2 透明宿主直连 DWM Acrylic 亚克力材质与圆角窗口，对齐炭灰玻璃三层材质规范（`design-tokens.css`、`Asta Sans` 字体与 `tabular-nums` 等宽数字）
+- **无感兜底与核心零侵入**：缺少 WebView2 Runtime 或设置 `USE_TK_UI=1` 时自动回退 Tkinter 暗色界面；导出、补导、`--cli`、`--mcp` 引擎完全沿用既有真源
+
 ## V0.5.2 本版变更
 
 视觉统一升级为 **QuotaView V3 炭灰液态玻璃暗色风格**：
