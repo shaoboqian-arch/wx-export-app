@@ -652,6 +652,12 @@ class StaticAndWindowTests(unittest.TestCase):
         self.assertIn("scrub-bar", text)
         self.assertIn("scrub-seg", text)
         self.assertIn("mousemove", text)
+        self.assertIn("cr-avatar", text)
+        self.assertIn("cr-meta", text)
+        self.assertIn("cr-new", text)
+        self.assertIn("cr-date", text)
+        self.assertIn("sbNewPill", text)
+        self.assertIn('html[data-theme="light"] .cr-row.active', text)
         self.assertIn("#050507", text)
         self.assertIn("#F2F2F7", text)
         self.assertIn("/api/gallery/raw/", text)
@@ -702,6 +708,56 @@ class StaticAndWindowTests(unittest.TestCase):
         with mock.patch.object(mg, "_find_edge", return_value=""), \
                 mock.patch.object(mg.webbrowser, "open", side_effect=OSError("no browser")):
             self.assertFalse(mg.open_gallery_window("http://127.0.0.1:1/"))
+
+    def test_group_meta_and_rich_sidebar_stats_persist_across_switches(self):
+        with tempfile.TemporaryDirectory() as td:
+            d1 = os.path.join(td, "dir_alpha_raw")
+            d2 = os.path.join(td, "dir_beta_raw")
+            os.makedirs(d1, exist_ok=True)
+            os.makedirs(d2, exist_ok=True)
+            write_bytes(d1, "2026-12-30 12.00.00-图集-测试_1.png", PNG_1PX)
+            write_bytes(d1, "2026-12-30 12.00.00-图集-测试_2.png", PNG_1PX)
+            write_bytes(d1, "2026-12-30 13.00.00-视频-短片.mp4", b"\x00" * 128)
+            write_bytes(d2, "2026-12-28 09.30.00-图集-乙_1.png", PNG_1PX)
+            write_bytes(d2, "2026-12-28 09.30.00-图集-乙_2.png", PNG_1PX)
+
+            mgr = mg.GalleryManager(cache_dir=os.path.join(td, "cache"))
+            sid = mgr.register_roots(
+                [d1, d2],
+                title="多根测试",
+                profile="douyin",
+                initial_group="@1",
+                group_meta=[
+                    {"name": "友好甲", "alias": "dir_alpha_raw", "latestNew": 5},
+                    {"name": "友好乙", "alias": "dir_beta_raw", "latestNew": 0},
+                ],
+            )
+            # 首次直接带 @1 打开：所有分组仍应具备完整富信息与 allCounts
+            p1 = mgr.scan_session(sid, group="@1")
+            self.assertEqual(p1["totalNew"], 5)
+            self.assertEqual(p1["allStats"]["count"], 3)  # d1: 1 album + 1 video; d2: 1 album
+            self.assertEqual(p1["allCounts"]["album"], 2)
+            self.assertEqual(p1["allCounts"]["video"], 1)
+            by_id = {g["id"]: g for g in p1["groups"]}
+            self.assertEqual(by_id["@0"]["name"], "友好甲")
+            self.assertEqual(by_id["@0"]["alias"], "dir_alpha_raw")
+            self.assertEqual(by_id["@0"]["latestNew"], 5)
+            self.assertEqual(by_id["@0"]["workCount"], 2)
+            self.assertEqual(by_id["@0"]["kindCounts"]["album"], 1)
+            self.assertEqual(by_id["@0"]["kindCounts"]["video"], 1)
+            self.assertTrue(by_id["@0"]["avatar"].startswith("@0/"))
+            self.assertEqual(by_id["@0"]["latestDate"], "2026-12-30")
+            self.assertEqual(by_id["@1"]["name"], "友好乙")
+            self.assertEqual(by_id["@1"]["latestNew"], 0)
+            self.assertEqual(by_id["@1"]["workCount"], 1)
+            self.assertTrue(by_id["@1"]["avatar"].startswith("@1/"))
+            self.assertEqual(by_id["@1"]["latestDate"], "2026-12-28")
+
+            # 切回全部视图应直接命中缓存且统计一致
+            pall = mgr.scan_session(sid, group="")
+            self.assertEqual(len(pall["items"]), 3)
+            self.assertEqual(pall["items"][0]["groupName"], "友好甲")
+            self.assertEqual(pall["totalNew"], 5)
 
 
 if __name__ == "__main__":
