@@ -6,7 +6,7 @@
 
 图片 · 视频 · 文本 · 链接 · 语音 · 聊天记录网页
 
-![Version](https://img.shields.io/badge/version-V0.5.6-19c8b9.svg)
+![Version](https://img.shields.io/badge/version-V0.5.7-19c8b9.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-brightgreen.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-3776ab.svg)
 ![GUI](https://img.shields.io/badge/GUI-WebView2%20%2B%20Tkinter-794f27.svg)
@@ -20,6 +20,14 @@
 微信收藏导出是一款 Windows 桌面小工具。选好文件夹和日期，即可把本机已登录微信账号里的收藏导出到本地：图片和视频按发送人分文件夹存放，文本、链接和语音写入清单，多选消息打包收藏会单独生成可离线打开的网页。
 
 安装包和便携版二选一即可使用，不必连接 Agent 或任何云端服务。全程在本机完成，密钥和导出内容不会上传。
+
+## V0.5.7 本版变更
+
+内置「浏览文件」通用画廊左栏集成度与视觉质感升级：
+
+- **圆形作品封面头像**：左栏分组行新增 `36×36` 圆形作品缩略图头像（优先图/套图/实况，其次聊天记录封面、视频抽帧），加载失败自动回退单字首字母
+- **双行归一化分类明细与状态槽**：第 1 行展示友好显示名（悬停提示原目录名），第 2 行展示归一化作品分布（图文/实况/视频/音频/文档/聊天）；右侧展示绿色 `+N` 新增胶囊或紧凑日期（`YY-MM-DD`，`tabular-nums`），顶部与底栏精简重构
+- **亮色浮动白卡选中态与单遍汇总**：修复亮色模式下选中行纯黑条问题，改为柔和浮动白卡；后端单遍归一化聚合 `group_stats` 持久化，切换单个分组后侧栏仍保持全部分组头像与统计且免二次全量遍历；离线单测 **188/188 PASS**（0 `ResourceWarning`）
 
 ## V0.5.6 本版变更
 
@@ -36,15 +44,7 @@
 - **滚动容器约束**：`.shell` 收敛为 `height: 100vh; overflow: hidden;`，`.view` 增加 `flex: 0 1 auto; min-height: 0; overflow-y: auto;` 与 `.view[hidden] { display: none; }`，短视图照常自适应收缩、长视图平滑滚动不裁切
 - **高度上限与回归门禁**：`syncHeight()` 软上限 `760 → 860`，切换视图重置 `scrollTop = 0`，`verify_web_ui.py` 新增滚动容器 CSS 回归断言
 
-## V0.5.4 本版变更
-
-同步最新设计语言规范（《用量统计面板 · 设计语言拆解》`v3.3 · build.7` / 《高维 UI 设计体系》`v2.7.3`）：
-
-- **任务流辅助状态色**：`design-tokens.css` 增补 `--task-pending` / `--task-done: #57d98f` / `--task-fail`，`.phase-pill.is-done` 切至新版完成绿
-- **键盘焦点收敛与清理**：统一 `:focus-visible` 轮廓（鼠标点击不留焦点环），并新增 `hideSurface()` 在关闭弹窗、日历或切页时清理残留焦点
-- **圆角尺度对齐**：`.brand-icon` `7px → 8px`、`.fail-item` `9px → 10px`，同步标题栏初始版本角标
-
-> 更早版本变更（V0.4.5–V0.5.3）已收拢至 [CHANGELOG.md](CHANGELOG.md)。
+> 更早版本变更（V0.4.5–V0.5.4）已收拢至 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 主要功能
 
@@ -97,7 +97,7 @@
 
 ## 下载安装
 
-当前版本是 **V0.5.6**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
+当前版本是 **V0.5.7**。前往 [Releases](https://github.com/shaoboqian-arch/wx-export-app/releases) 下载：
 
 | 安装包 | 说明 |
 |:---|:---|

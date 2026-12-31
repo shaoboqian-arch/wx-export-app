@@ -2,6 +2,14 @@
 
 > 最近 3 个版本的变更说明见 [README.md](README.md)。
 
+## V0.5.4 本版变更
+
+同步最新设计语言规范（《用量统计面板 · 设计语言拆解》`v3.3 · build.7` / 《高维 UI 设计体系》`v2.7.3`）：
+
+- **任务流辅助状态色**：`design-tokens.css` 增补 `--task-pending` / `--task-done: #57d98f` / `--task-fail`，`.phase-pill.is-done` 切至新版完成绿
+- **键盘焦点收敛与清理**：统一 `:focus-visible` 轮廓（鼠标点击不留焦点环），并新增 `hideSurface()` 在关闭弹窗、日历或切页时清理残留焦点
+- **圆角尺度对齐**：`.brand-icon` `7px → 8px`、`.fail-item` `9px → 10px`，同步标题栏初始版本角标
+
 ## V0.5.3 本版变更
 
 界面外壳升级为 **原生 Win11 DWM Acrylic 液态玻璃窗口壳（`GlassHost.exe`）**：
